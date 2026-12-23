@@ -46,6 +46,7 @@ dev = [
 
 # Repository metadata
 [project.urls]
+Author = "https://vibheksoni.com/"
 Homepage = "https://github.com/vibheksoni/stealth-browser-mcp"
 Documentation = "https://github.com/vibheksoni/stealth-browser-mcp#readme"
 Repository = "https://github.com/vibheksoni/stealth-browser-mcp.git"

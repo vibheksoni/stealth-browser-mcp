@@ -17,6 +17,8 @@ Navigate Cloudflare challenges, anti-bot checks, and login walls with real Chrom
 
 </div>
 
+Maintained by [Vibhek Soni](https://vibheksoni.com/) ([@vibheksoni](https://github.com/vibheksoni)). I also build [FreeTheAI](https://freetheai.org/) and write about this stuff on [OpenDoors](https://opendoors.wtf/). Find me on [X](https://x.com/ImVibhek) and [LinkedIn](https://www.linkedin.com/in/vibheksoni/).
+
 ---
 
 ## Sponsors
