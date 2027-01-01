@@ -62,6 +62,8 @@ def source_hashes(root: str) -> Dict[str, str]:
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [name for name in dirnames if name != "Crashpad"]
         for name in filenames:
+            if name.startswith("CrashpadMetrics"):
+                continue
             abs_path = os.path.join(dirpath, name)
             rel = os.path.relpath(abs_path, root).replace(os.sep, "/")
             try:
