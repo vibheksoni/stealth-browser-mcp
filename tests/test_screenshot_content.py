@@ -26,6 +26,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from stealth_browser_mcp import screenshot_encoder
+from stealth_browser_mcp.export_path_security import (
+    EXPORT_ALLOWED_DIRS_ENV,
+    SCREENSHOT_SUFFIXES,
+    resolve_export_path,
+)
 from stealth_browser_mcp.screenshot_encoder import DEFAULT_QUALITY, fit_screenshot, validate_options
 
 
@@ -33,6 +38,9 @@ class ScreenshotContentTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
+        export_dirs = patch.dict(os.environ, {EXPORT_ALLOWED_DIRS_ENV: self.directory.name})
+        export_dirs.start()
+        self.addCleanup(export_dirs.stop)
         self.captures = []
         buffer = io.BytesIO()
         Image.new("RGBA", (96, 64), (30, 60, 90, 128)).save(buffer, format="PNG")
@@ -69,6 +77,7 @@ class ScreenshotContentTests(unittest.TestCase):
             ToolResult=ToolResult, ImageContent=ImageContent, TextContent=TextContent,
             tempfile=tempfile, os=os, base64=base64, json=json, DEFAULT_QUALITY=DEFAULT_QUALITY,
             fit_screenshot=fit_screenshot, validate_screenshot_options=validate_options,
+            SCREENSHOT_SUFFIXES=SCREENSHOT_SUFFIXES, resolve_export_path=resolve_export_path,
         )
         exec(compile(ast.Module(body=[function], type_ignores=[]), str(ROOT / "src/stealth_browser_mcp/server.py"), "exec"), namespace)
         return mcp
@@ -143,12 +152,22 @@ class ScreenshotContentTests(unittest.TestCase):
         self.assertEqual(result.structured_content["sha256"], hashlib.sha256(image).hexdigest())
 
     def test_explicit_file_export_stays_available(self):
-        target = Path(self.directory.name) / "exports" / "capture.png"
+        target = Path(self.directory.name).resolve() / "exports" / "capture.png"
         result = self.call(file_path=str(target))
         self.assertFalse(result.isError)
         self.assertTrue(target.is_file())
         self.assertIn(str(target), result.content[0].text)
         self.assertNotIn("Read tool", result.content[0].text)
+
+    def test_file_export_never_replaces_or_escapes(self):
+        root = Path(self.directory.name)
+        existing = root / "existing.png"
+        existing.write_bytes(b"keep")
+        for path in (str(existing), "../escape.png", "capture.txt", str(root.parent / "outside.png")):
+            with self.subTest(path=path):
+                self.assertTrue(self.call(file_path=path).isError)
+        self.assertEqual(existing.read_bytes(), b"keep")
+        self.assertEqual(self.captures, [])
 
     def test_invalid_format_fails_before_capture(self):
         self.assertTrue(self.call(format="gif").isError)

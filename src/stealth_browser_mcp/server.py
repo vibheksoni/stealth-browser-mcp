@@ -11,6 +11,7 @@ import sys
 import tempfile
 from collections import defaultdict
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
@@ -27,6 +28,13 @@ from .comprehensive_element_cloner import comprehensive_element_cloner
 from .debug_logger import debug_logger
 from .dom_handler import DOMHandler
 from .element_cloner import element_cloner
+from .export_path_security import (
+    DEBUG_LOG_SUFFIXES,
+    NETWORK_DATA_SUFFIXES,
+    SCREENSHOT_SUFFIXES,
+    resolve_export_path,
+    resolve_import_path,
+)
 from .file_based_element_cloner import file_based_element_cloner
 from .http_security import (
     create_http_auth_provider,
@@ -816,7 +824,8 @@ async def take_screenshot(
         instance_id (str): Browser instance ID.
         full_page (bool): Capture full page (not just viewport).
         format (str): Image format ('png' or 'jpeg'). Use jpeg with a lower quality for smaller images.
-        file_path (Optional[str]): Save the full-resolution screenshot to this path on the server instead.
+        file_path (Optional[str]): Save the full-resolution screenshot to this new file on the
+            server instead. Relative paths go to the exports folder. Existing files are not replaced.
         quality (int): JPEG quality from 1 to 100. PNG is lossless and ignores it.
         max_width (Optional[int]): Largest width in pixels to return, for a smaller image.
 
@@ -826,16 +835,15 @@ async def take_screenshot(
             byte count, and SHA-256 metadata.
     """
     format = validate_screenshot_options(format, quality, max_width)
+    save_path = resolve_export_path(file_path, SCREENSHOT_SUFFIXES[format]) if file_path else None
 
     tab = await browser_manager.get_tab(instance_id)
     if not tab:
         raise Exception(f"Instance not found: {instance_id}")
 
-    if file_path:
-        save_path = Path(file_path)
-        save_path.parent.mkdir(parents=True, exist_ok=True)
+    if save_path:
         await tab.save_screenshot(save_path, format=format, full_page=full_page)
-        return f"Screenshot saved on the server: {str(save_path.absolute())}"
+        return f"Screenshot saved on the server: {save_path}"
 
     with tempfile.NamedTemporaryFile(suffix='.png', delete=False) as tmp_file:
         tmp_path = Path(tmp_file.name)
@@ -1003,12 +1011,13 @@ async def export_network_data(
 
     Args:
         instance_id (str): Browser instance ID.
-        filepath (str): Path to save JSON file.
+        filepath (str): New .json file to save. Relative paths go to the exports folder.
 
     Returns:
         bool: True if successful.
     """
-    return await network_interceptor.export_to_json(instance_id, filepath)
+    save_path = resolve_export_path(filepath, NETWORK_DATA_SUFFIXES)
+    return await network_interceptor.export_to_json(instance_id, str(save_path))
 
 
 @section_tool("network-debugging")
@@ -1021,12 +1030,13 @@ async def import_network_data(
 
     Args:
         instance_id (str): Browser instance ID.
-        filepath (str): Path to JSON file.
+        filepath (str): Exported .json file. Relative paths are read from the exports folder.
 
     Returns:
         bool: True if successful.
     """
-    return await network_interceptor.import_from_json(instance_id, filepath)
+    source_path = resolve_import_path(filepath, NETWORK_DATA_SUFFIXES)
+    return await network_interceptor.import_from_json(instance_id, str(source_path))
 
 
 @section_tool("network-debugging")
@@ -1304,7 +1314,7 @@ async def clear_debug_view() -> bool:
 
 @section_tool("debugging")
 async def export_debug_logs(
-    filename: str = "debug_log.json",
+    filename: Optional[str] = None,
     max_errors: int = 100,
     max_warnings: int = 100,
     max_info: int = 100,
@@ -1315,7 +1325,8 @@ async def export_debug_logs(
     Export debug logs to a file using the fastest available method with timeout protection.
 
     Args:
-        filename (str): Name of the file to export to.
+        filename (Optional[str]): New file to export to. Relative paths go to the exports folder.
+                     Defaults to a timestamped name.
         max_errors (int): Maximum number of errors to export (default: 100).
         max_warnings (int): Maximum number of warnings to export (default: 100).
         max_info (int): Maximum number of info logs to export (default: 100).
@@ -1329,11 +1340,14 @@ async def export_debug_logs(
     Returns:
         str: Path to the exported file.
     """
+    if not filename:
+        filename = f"debug_log_{datetime.now():%Y%m%d_%H%M%S_%f}.json"
+    save_path = resolve_export_path(filename, DEBUG_LOG_SUFFIXES)
     try:
         filepath = await asyncio.wait_for(
             asyncio.to_thread(
                 debug_logger.export_to_file_paginated,
-                filename,
+                str(save_path),
                 max_errors if not include_all else None,
                 max_warnings if not include_all else None,
                 max_info if not include_all else None,
