@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from stealth_browser_mcp.platform_utils import sandbox_must_be_disabled
 from stealth_browser_mcp import (
     browser_sources,
     paths,
@@ -378,7 +379,7 @@ class TestGatedExtensionTwoClones(unittest.TestCase):
                         # Spawn Clone 1
                         opt1 = BrowserOptions(
                             headless=True,
-                            sandbox=False,
+                            sandbox=not sandbox_must_be_disabled(),
                             seed=seed_name,
                         )
                         inst1 = await manager.spawn_browser(opt1)
@@ -387,7 +388,7 @@ class TestGatedExtensionTwoClones(unittest.TestCase):
                         # Spawn Clone 2
                         opt2 = BrowserOptions(
                             headless=True,
-                            sandbox=False,
+                            sandbox=not sandbox_must_be_disabled(),
                             seed=seed_name,
                         )
                         inst2 = await manager.spawn_browser(opt2)

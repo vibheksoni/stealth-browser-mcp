@@ -17,6 +17,7 @@ from typing import Any, Callable, Dict, List, Optional
 import nodriver as uc
 
 from .debug_logger import debug_logger
+from .hook_conditions import evaluate_condition, parse_condition
 
 HOOK_FNMATCH = types.SimpleNamespace(fnmatch=fnmatch.fnmatch, fnmatchcase=fnmatch.fnmatchcase)
 
@@ -81,6 +82,9 @@ class DynamicHook:
         self.instance_ids: List[str] = []
         self.owner_session_id: Optional[str] = None
 
+        self._condition = None
+        if 'custom_condition' in requirements:
+            self._condition = parse_condition(requirements['custom_condition'])
         self._compiled_function = self._compile_function()
 
     def _compile_function(self) -> Callable:
@@ -145,11 +149,8 @@ class DynamicHook:
 
             # Check custom conditions (if any)
             if 'custom_condition' in self.requirements:
-                condition_code = self.requirements['custom_condition']
-                namespace = {'request': request.to_dict(), '__builtins__': {'len': len, 'str': str, 'any': any, 'all': all}}
                 try:
-                    result = eval(condition_code, namespace)
-                    if not result:
+                    if not evaluate_condition(self._condition, request.to_dict()):
                         return False
                 except Exception as e:
                     debug_logger.log_warning("dynamic_hook", "matches", f"Custom condition failed for hook {self.name}: {e}")

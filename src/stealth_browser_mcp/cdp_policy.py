@@ -166,8 +166,8 @@ def _confine_download_path(path: str) -> str:
 
     data_root = data_dir().resolve()
     try:
-        from .mcp_sessions import get_current_mcp_session_id
-        sid = get_current_mcp_session_id()
+        from .mcp_sessions import get_http_session_id
+        sid = get_http_session_id()
     except Exception:
         sid = None
 

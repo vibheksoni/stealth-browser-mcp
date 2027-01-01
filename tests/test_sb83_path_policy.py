@@ -109,7 +109,7 @@ class PathConfinementTests(unittest.TestCase):
         self.assertFalse(Path("/etc/stealth-session-pwn.json").exists())
 
     def test_save_session_under_data_dir(self) -> None:
-        dest = self.root / "sessions" / "mine.json"
+        dest = self.root / "saved_sessions" / "mine.json"
         path = session_state.write_session_file(dest, {"cookies": []})
         self.assertTrue(path.is_file())
         if os.name == "posix":

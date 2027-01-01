@@ -13,6 +13,7 @@ import time
 import tempfile
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
@@ -36,7 +37,15 @@ from .errors import instance_not_found_error, no_active_tab_error, tab_not_found
 from .file_based_element_cloner import file_based_element_cloner
 from starlette.middleware import Middleware as ASGIMiddleware
 from .browser_args_policy import validate_browser_args, validate_sandbox, validate_user_data_dir
-from .path_policy import reject_blocked_url, resolve_managed_path, write_private_bytes
+from .path_policy import (
+    DEBUG_LOG_SUFFIXES,
+    HAR_SUFFIXES,
+    JSON_SUFFIXES,
+    SCREENSHOT_SUFFIXES,
+    reject_blocked_url,
+    resolve_export_path,
+    write_private_bytes,
+)
 from .cdp_policy import refuse_raw_cdp_off_loopback
 from .hook_policy import code_hooks_available, code_hooks_disabled_result, refuse_code_hooks_off_loopback
 from .http_auth import (
@@ -289,7 +298,7 @@ def _filter_preset(all_names, preset=None) -> List[str]:
 def agent_mode_enabled(agent_flag: bool = False) -> bool:
     """Check if the deprecated agent preset alias is requested.
 
-    Deprecated alias of the default --tools core profile.
+    Deprecated alias of the --tools core profile.
     """
     return bool(agent_flag or os.getenv("STEALTH_MCP_PROFILE", "").lower() == "agent")
 
@@ -1674,7 +1683,8 @@ async def take_screenshot(
         instance_id (str): Browser instance ID.
         full_page (bool): Capture full page (not just viewport).
         format (str): Image format ('png' or 'jpeg'). Use jpeg with a lower quality for smaller images.
-        file_path (Optional[str]): Save the full-resolution screenshot to this path on the server in addition to returning image content.
+        file_path (Optional[str]): Also save the full-resolution screenshot to this new file on the
+            server. Relative paths go to the exports folder. Existing files are not replaced.
         quality (int): JPEG quality from 1 to 100. PNG is lossless and ignores it.
         max_width (Optional[int]): Largest width in pixels to return, for a smaller image.
         selector (Optional[str]): CSS selector to capture just that element's bounding box.
@@ -1699,6 +1709,7 @@ async def take_screenshot(
 
     format = validate_screenshot_options(format, quality, max_width)
     validated_clip = validate_clip_args(selector=selector, clip=clip)
+    save_path = resolve_export_path(file_path, SCREENSHOT_SUFFIXES[format]) if file_path else None
 
     tab = await browser_manager.get_tab(instance_id)
     if not tab:
@@ -1792,8 +1803,7 @@ async def take_screenshot(
     elif validated_clip:
         target_clip = validated_clip
 
-    if file_path:
-        save_path = resolve_managed_path(file_path, for_write=True)
+    if save_path:
         if target_clip:
             try:
                 raw_bytes = await asyncio.wait_for(
@@ -2125,12 +2135,13 @@ async def export_network_data(
 
     Args:
         instance_id (str): Browser instance ID.
-        filepath (str): Path to save JSON file.
+        filepath (str): New .json file to save. Relative paths go to the exports folder.
 
     Returns:
         bool: True if successful.
     """
-    return await network_interceptor.export_to_json(instance_id, filepath)
+    save_path = resolve_export_path(filepath, JSON_SUFFIXES)
+    return await network_interceptor.export_to_json(instance_id, str(save_path))
 
 
 @section_tool("network-debugging")
@@ -2147,12 +2158,14 @@ async def export_har(
 
     Args:
         instance_id (str): Browser instance ID.
-        path (Optional[str]): Optional file path to write the HAR document.
+        path (Optional[str]): New .har or .json file to write instead of returning the document.
+            Relative paths go to the exports folder.
         include_sensitive (bool): Include redacted (Authorization/Cookie) values.
 
     Returns:
         Union[Dict[str, Any], str]: The HAR 1.2 document, or the written path.
     """
+    save_path = resolve_export_path(path, HAR_SUFFIXES) if path else None
     requests = await network_interceptor.list_requests(instance_id)
     entries = []
     for request in requests:
@@ -2187,9 +2200,9 @@ async def export_har(
 
     har = build_har(entries, include_sensitive=include_sensitive)
 
-    if path:
-        export_to_json(har, path)
-        return path
+    if save_path:
+        export_to_json(har, str(save_path))
+        return str(save_path)
     return har
 
 
@@ -2203,7 +2216,7 @@ async def import_network_data(
 
     Args:
         instance_id (str): Browser instance ID.
-        filepath (str): Path to JSON file.
+        filepath (str): Exported .json file. Relative paths are read from the exports folder.
 
     Returns:
         bool: True if successful.
@@ -2576,7 +2589,7 @@ async def clear_debug_view() -> bool:
 
 @section_tool("debugging")
 async def export_debug_logs(
-    filename: str = "debug_log.json",
+    filename: Optional[str] = None,
     max_errors: int = 100,
     max_warnings: int = 100,
     max_info: int = 100,
@@ -2587,7 +2600,8 @@ async def export_debug_logs(
     Export debug logs to a file using the fastest available method with timeout protection.
 
     Args:
-        filename (str): Name of the file to export to.
+        filename (Optional[str]): New file to export to. Relative paths go to the exports folder.
+                     Defaults to a timestamped name.
         max_errors (int): Maximum number of errors to export (default: 100).
         max_warnings (int): Maximum number of warnings to export (default: 100).
         max_info (int): Maximum number of info logs to export (default: 100).
@@ -2601,6 +2615,9 @@ async def export_debug_logs(
     Returns:
         str: Path to the exported file.
     """
+    if not filename:
+        filename = f"debug_log_{datetime.now():%Y%m%d_%H%M%S_%f}.json"
+    resolve_export_path(filename, DEBUG_LOG_SUFFIXES)
     try:
         def _export_confined():
             debug_data = debug_logger.get_debug_view_paginated(
@@ -2610,7 +2627,7 @@ async def export_debug_logs(
             )
             fmt = debug_logger.choose_export_format(debug_data, format)
             dest = debug_logger.rewrite_export_filename(str(filename), fmt)
-            resolved = resolve_managed_path(dest, for_write=True)
+            resolved = resolve_export_path(dest, DEBUG_LOG_SUFFIXES)
             payload = debug_logger.serialize_export(debug_data, fmt)
             return str(write_private_bytes(resolved, payload))
 
@@ -4393,13 +4410,13 @@ async def refresh_seed(
     Returns:
         Dict[str, Any]: Summary of the refresh operation (status, counts, bytes).
     """
-    if _HTTP_MODE and not parse_bool_env("STEALTH_ALLOW_SEED_REFRESH", default=False):
+    if not parse_bool_env("STEALTH_ALLOW_SEED_REFRESH", default=False):
         return {
             "status": "error",
             "error": (
-                "refresh_seed from a real browser profile is off by default in HTTP mode. "
-                "Set STEALTH_ALLOW_SEED_REFRESH=1 on a loopback bind. This flag is refused "
-                "off loopback and behind a proxy."
+                "refresh_seed from a real browser profile is off by default because it copies "
+                "logged-in sessions. Set STEALTH_ALLOW_SEED_REFRESH=1 to enable it. Over HTTP "
+                "this flag is refused off loopback and behind a proxy."
             ),
         }
     if _HTTP_MODE and parse_bool_env("STEALTH_ALLOW_SEED_REFRESH", default=False):
@@ -4438,7 +4455,7 @@ async def refresh_seed(
                         "a browser instance."
                     ),
                 }
-    if _HTTP_MODE:
+    if parse_bool_env("STEALTH_ALLOW_SEED_REFRESH", default=False):
         candidate = source_dir
         looks_like_path = (
             source_browser
@@ -4665,13 +4682,13 @@ def main(argv: Optional[List[str]] = None) -> None:
         "--agent",
         action="store_true",
         default=False,
-        help="deprecated alias of the default --tools core",
+        help="deprecated alias of --tools core",
     )
     parser.add_argument(
         "--tools",
         choices=["core", "full", "core+cdp-functions"],
         default=None,
-        help="Tool visibility profile: 'core' (default), 'core+cdp-functions', or 'full'. Visibility (--tools core|core+cdp-functions|full) vs availability (--minimal, --xpool-safe, --disable-*). Also set via STEALTH_MCP_TOOLS.",
+        help="Tool visibility profile: 'full' (default), 'core', or 'core+cdp-functions'. Visibility (--tools core|core+cdp-functions|full) vs availability (--minimal, --xpool-safe, --disable-*). Also set via STEALTH_MCP_TOOLS.",
     )
     
     args = parser.parse_args(argv)
@@ -4729,16 +4746,13 @@ def main(argv: Optional[List[str]] = None) -> None:
             f"Disabled tool sections: {', '.join(sorted(DISABLED_SECTIONS))}",
         )
 
-    # Tool visibility profile: 'core' (default) or 'full'.
-    # Selected by --tools core|full or env STEALTH_MCP_TOOLS (flag wins).
-    # --agent and STEALTH_MCP_PROFILE=agent are deprecated aliases of the default core profile.
     tools_mode = args.tools
     if not tools_mode:
         env_mode = os.getenv("STEALTH_MCP_TOOLS", "").strip().lower()
         if env_mode in {"core", "full", "core+cdp-functions"}:
             tools_mode = env_mode
         else:
-            tools_mode = "core"
+            tools_mode = "core" if agent_mode_enabled(args.agent) else "full"
 
     tool_surface.register_tool_surface_middleware(mcp, mode=tools_mode)
 

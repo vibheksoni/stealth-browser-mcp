@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on Keep a Changelog and adheres to Semantic Versioning where practical.
 
 ## [Unreleased]
+
+## [0.4.0] - 2027-01-01
+### Security
+- **HTTP transport** - HTTP always needs a bearer token. On loopback the server writes one to a private file when none is set, and it refuses to listen on other addresses without a configured token. Requests with an unexpected `Host` or `Origin` are rejected, which stops DNS rebinding. The Docker image needs `STEALTH_MCP_TOKEN`.
+- **File paths** - Screenshots, network exports, HAR files, and debug logs are written only to the `exports` folder or `STEALTH_EXPORT_DIRS`, and never replace an existing file. Imports read only from those folders and the upload folders. `file_upload` reads from an `uploads` folder by default instead of the whole repository in a clone.
+- **Browser launch** - `browser_args` accepts only an allowlist of Chrome flags, `user_data_dir` must be inside the `profiles` folder or `STEALTH_MANAGED_PROFILES_ROOT`, and `sandbox=false` is refused unless the platform needs it.
+- **Navigation** - `file:`, `chrome:`, and other local URLs are blocked unless `STEALTH_ALLOW_FILE_URLS=1`. Cloud metadata addresses are always blocked.
+- **Dynamic hooks** - Python hooks are off unless `STEALTH_ALLOW_CODE_HOOKS=1`. `custom_condition` is parsed by a small expression evaluator instead of `eval`.
+- **CDP commands** - `execute_cdp_command` uses a method allowlist unless `STEALTH_ALLOW_RAW_CDP=1`.
+- **Asset fetching** - Element cloning no longer fetches private or local addresses that a page on another origin points to.
+- **Proxy errors** - Passwords with an unencoded `/`, `#`, or `?` no longer appear in proxy error messages.
+
+### Added
+- Accessibility snapshots, a unified `fill` tool, `wait_for`, downloads, dialogs, HAR export, session save and restore, profile seeds, window modes, `attach_browser`, element screenshots, and per-client browser isolation over HTTP. The full surface is 125 tools. Thanks to @arpeake (#41).
+- `--tools core` lists only 33 tools to save context. Every tool is still listed by default.
+- `STEALTH_CDP_TRANSPORT=pipe` controls Chrome without opening a DevTools port on Linux and macOS.
+
+### Fixed
+- A command that timed out before the browser answered no longer leaves the tab unresponsive. Thanks to @arpeake (#41).
+- `navigate` reports the HTTP status of the main page, and actions work inside cross-origin iframes. Thanks to @arpeake (#41).
+
+## [0.3.4]
 ### Added
 - **PyPI package** - `pipx install browserstealthmcp` installs a `stealth-browser-mcp` command, and `uvx browserstealthmcp` runs it without installing. The PyPI name differs because `stealth-browser-mcp` on PyPI belongs to an unrelated project. Installing from the GitHub URL works too. MCP clients can use `"command": "stealth-browser-mcp"` instead of a venv interpreter and script path. `python -m stealth_browser_mcp` works too. The code moved into a real `stealth_browser_mcp` package under `src/`, the JavaScript templates ship as package data, and `pyproject.toml` has a build system and console script. `python src/server.py` still works for existing configs (#38).
 - **`STEALTH_BROWSER_MCP_DATA_DIR`** - Sets where element clones and large responses are written. An installed package defaults to the per-user data directory, and the file upload allowlist defaults to an `uploads` folder inside it. A clone keeps using the repo root for both.

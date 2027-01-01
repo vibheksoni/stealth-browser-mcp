@@ -68,6 +68,22 @@ class ProxyTests(unittest.TestCase):
             self.assertNotIn("secretpw", str(context.exception))
 
 
+class ProxyPasswordLeakTests(unittest.TestCase):
+    def test_reserved_characters_in_a_password_never_reach_the_error(self):
+        for url in (
+            "http://user:pa/secretpw@host:8080",
+            "http://user:pa#secretpw@host:8080",
+            "http://user:/secretpw@host:8080",
+            "user:?secretpw@host",
+            "socks5://user:a@/secretpw@host:1080",
+            f"http://user:pa{chr(0xFF0F)}secretpw@host:8080",
+        ):
+            with self.subTest(url=url), self.assertRaises(ProxyConfigError) as context:
+                parse_proxy_config(url)
+            self.assertNotIn("secretpw", str(context.exception))
+            self.assertIsNone(context.exception.__cause__)
+
+
 class TokenVerifierTests(unittest.TestCase):
     def test_non_ascii_token_is_rejected_without_error(self):
         verifier = EnvironmentBearerTokenVerifier("expected-token")

@@ -18,6 +18,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 from typing import Any, Dict, Optional
 from unittest.mock import patch
@@ -77,6 +78,13 @@ def _make_png_bytes(width: int = 100, height: int = 50) -> bytes:
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
+
+
+def setUpModule():
+    """Allow browser profiles in the temporary directory for this module."""
+    environment = mock.patch.dict(os.environ, {"STEALTH_MANAGED_PROFILES_ROOT": tempfile.gettempdir()})
+    environment.start()
+    unittest.addModuleCleanup(environment.stop)
 
 
 class TestScreenshotClipHelpers(unittest.TestCase):
@@ -258,7 +266,7 @@ class TestScreenshotClipFakeTab(unittest.IsolatedAsyncioTestCase):
         """Verify take_screenshot with file_path writes the file and records path."""
         fake_tab = FakeTab()
         with tempfile.TemporaryDirectory() as td:
-            save_file = Path(td) / "custom_capture.png"
+            save_file = Path(td) / "exports" / "custom_capture.png"
             with patch.dict(os.environ, {"STEALTH_BROWSER_MCP_DATA_DIR": td}):
                 with patch.object(server.browser_manager, "get_tab", return_value=fake_tab):
                     res = await server.take_screenshot.fn(

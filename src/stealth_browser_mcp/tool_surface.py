@@ -1,6 +1,6 @@
 """Core tool surface, category reference, and expand_tools (SB-72).
 
-Exposes a core set of about 33 tools by default to keep connect cost under 10K tokens.
+Core mode lists about 33 tools to keep connect cost under 10K tokens. Full mode is the default.
 Extended tools remain callable by name, can be expanded per session or globally,
 and are documented in the stealth://tools/reference resource.
 
@@ -252,9 +252,9 @@ class ToolSurfaceMiddleware(Middleware):
         if self._mode is not None:
             return self._mode
         env_mode = os.getenv("STEALTH_MCP_TOOLS", "").strip().lower()
-        if env_mode in ("full", "core+cdp-functions"):
+        if env_mode in ("core", "core+cdp-functions"):
             return env_mode
-        return "core"
+        return "full"
 
     def set_mode(self, mode: Optional[str]) -> None:
         self._mode = mode.strip().lower() if mode else None
@@ -405,7 +405,7 @@ async def list_tool_categories_impl(mcp: Any) -> Dict[str, Any]:
     groups = tool_compact.group_tools(all_names)
 
     mw = get_tool_surface_middleware(mcp)
-    mode = mw.get_mode() if mw is not None else "core"
+    mode = mw.get_mode() if mw is not None else "full"
 
     counts = {cat: len(tools) for cat, tools in groups.items()}
     counts["total"] = len(all_names)

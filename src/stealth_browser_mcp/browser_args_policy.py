@@ -83,7 +83,7 @@ def managed_profiles_root() -> Path:
     configured = os.getenv(MANAGED_PROFILES_ROOT_ENV, "").strip()
     if configured:
         return Path(configured).expanduser().resolve()
-    return data_dir().resolve()
+    return (data_dir() / "profiles").resolve()
 
 
 def _flag_name_and_value(arg: str) -> tuple[str, Optional[str]]:

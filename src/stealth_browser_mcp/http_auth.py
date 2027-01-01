@@ -382,6 +382,7 @@ def connect_host_kind(host: str) -> str:
         return "unknown"
     kinds = set()
     for addr in addresses:
+        addr = getattr(addr, "ipv4_mapped", None) or addr
         if addr.is_loopback or addr.is_unspecified:
             kinds.add("loopback")
         else:

@@ -94,8 +94,18 @@ def parse_cdp_transport(env_value: Optional[str]) -> CdpTransport:
 
 
 def resolve_cdp_transport() -> CdpTransport:
-    """Resolve the transport from the process environment."""
-    return parse_cdp_transport(os.getenv(CDP_TRANSPORT_ENV))
+    """Resolve the transport from the process environment.
+
+    Returns:
+        CdpTransport: The configured transport.
+
+    Raises:
+        ValueError: When the value is unknown, or pipe is selected on Windows.
+    """
+    transport = parse_cdp_transport(os.getenv(CDP_TRANSPORT_ENV))
+    if transport.is_pipe and os.name == "nt":
+        raise ValueError(f"{CDP_TRANSPORT_ENV}=pipe is not supported on Windows, unset it to use the loopback port")
+    return transport
 
 
 def build_chrome_launch_args(

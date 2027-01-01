@@ -6,6 +6,7 @@ import shutil
 import tempfile
 import time
 import unittest
+from unittest import mock
 import urllib.parse
 import urllib.request
 from typing import Any, Optional
@@ -36,6 +37,13 @@ def _safe_cleanup_dir(dir_path: Optional[str]) -> None:
         shutil.rmtree(dir_path, ignore_errors=True)
     except Exception:
         pass
+
+
+def setUpModule():
+    """Allow browser profiles in the temporary directory for this module."""
+    environment = mock.patch.dict(os.environ, {"STEALTH_MANAGED_PROFILES_ROOT": tempfile.gettempdir()})
+    environment.start()
+    unittest.addModuleCleanup(environment.stop)
 
 
 class TestFixtureServerUngated(unittest.TestCase):

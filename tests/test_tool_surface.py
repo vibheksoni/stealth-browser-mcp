@@ -1,7 +1,7 @@
 """Tests for tool surface filtering, category reference, and expand_tools (SB-72).
 
 Covers:
-- (a) Default server in core mode: tools/list contains exactly CORE_TOOLS (count 28-36).
+- (a) Server in core mode: tools/list contains exactly CORE_TOOLS (count 28-36).
 - (b) JSON size of core tools/list is <= 40000 chars.
 - (c) expand_tools adds category tools to later list_tools for same session;
       extended tools are callable by name before expanding.
@@ -23,6 +23,7 @@ import json
 import os
 import re
 import unittest
+from unittest import mock
 from typing import Optional
 
 from fastmcp import Client, FastMCP
@@ -31,8 +32,20 @@ from stealth_browser_mcp import server, tool_compact, tool_surface
 
 
 class ToolSurfaceTests(unittest.IsolatedAsyncioTestCase):
-    async def test_default_server_core_mode(self):
-        """(a) Default server in core mode lists exactly CORE_TOOLS (count 28-36)."""
+    def setUp(self):
+        environment = mock.patch.dict(os.environ, {"STEALTH_MCP_TOOLS": "core"})
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    async def test_every_tool_is_listed_by_default(self):
+        """Every registered tool is listed when no mode is set."""
+        os.environ.pop("STEALTH_MCP_TOOLS")
+        async with Client(server.mcp) as client:
+            names = {tool.name for tool in await client.list_tools()}
+        self.assertEqual(names, set(await server.mcp.get_tools()))
+
+    async def test_core_mode(self):
+        """(a) Server in core mode lists exactly CORE_TOOLS (count 28-36)."""
         async with Client(server.mcp) as client:
             tools = await client.list_tools()
         names = {t.name for t in tools}

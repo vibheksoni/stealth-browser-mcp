@@ -84,6 +84,27 @@ def get_current_mcp_session_id() -> Optional[str]:
     return None
 
 
+def get_http_session_id() -> Optional[str]:
+    """
+    Return the MCP session id of an HTTP caller.
+
+    FastMCP also generates an id for stdio, where one local client owns the
+    server and its files must stay reachable after a restart.
+
+    Returns:
+        Optional[str]: Session id, or None for stdio and direct callers.
+    """
+    sid = _current_mcp_session_id.get()
+    if sid:
+        return sid
+    try:
+        from fastmcp.server.dependencies import get_http_request
+        get_http_request()
+    except Exception:
+        return None
+    return get_current_mcp_session_id()
+
+
 class MCPSessionManager:
     """Manages mappings between MCP client sessions and isolated browser instances."""
 

@@ -17,6 +17,8 @@ Navigate Cloudflare challenges, anti-bot checks, and login walls with real Chrom
 
 </div>
 
+Maintained by [Vibhek Soni](https://vibheksoni.com/) ([@vibheksoni](https://github.com/vibheksoni)). I also build [FreeTheAI](https://freetheai.org/) and write about this stuff on [OpenDoors](https://opendoors.wtf/). Find me on [X](https://x.com/ImVibhek) and [LinkedIn](https://www.linkedin.com/in/vibheksoni/).
+
 ---
 
 ## Sponsors
@@ -87,8 +89,8 @@ Navigate Cloudflare challenges, anti-bot checks, and login walls with real Chrom
 ## Features
 
 - **Anti-bot resistance** - Has passed Cloudflare and Queue-It style challenges in testing; results vary by site, region, browser version, and detector version.
-- **123 tools across 11 sections** - From basic navigation to advanced CDP function execution.
-- **Modular loading** - Run the 33-tool core surface (default) or the full 123-tool suite; disable sections you do not need.
+- **125 tools across 11 sections** - From basic navigation to advanced CDP function execution.
+- **Modular loading** - Run the full 125-tool suite (default) or list only the 33-tool core; disable sections you do not need.
 - **Pixel-accurate element cloning** - Extract complete elements with CSS, DOM structure, events, animations, and assets via CDP.
 - **Network inspection** - Inspect requests, responses, headers, payloads, and captured bodies through your AI agent.
 - **Dynamic hook system** - Restricted Python hooks can intercept, block, redirect, fulfill, or modify request/response flows.
@@ -96,10 +98,12 @@ Navigate Cloudflare challenges, anti-bot checks, and login walls with real Chrom
 - **Instant text input** - Paste large content via CDP, type with human-like keystrokes, or press real keys with trusted CDP key events.
 - **Cross-platform** - Windows, macOS, Linux, Docker, and CI environments with automatic browser/platform detection.
 - **Browser support** - Chrome, Chromium, and Microsoft Edge with automatic executable discovery.
-- **Non-intrusive window modes** - Background automation with `offscreen`, `minimized`, `headless`, or `normal` windows that never steal OS focus ([docs/WINDOW_MODES.md](https://github.com/arpeake/stealth-browser-mcp/blob/master/docs/WINDOW_MODES.md)).
-- **Enterprise and managed profiles** - Guide for corporate Google Workspace profiles, policy checks, and CDP restrictions ([docs/MANAGED_PROFILES.md](https://github.com/arpeake/stealth-browser-mcp/blob/master/docs/MANAGED_PROFILES.md)).
-- **Attach to running Chrome** - Connect to an already running Chrome browser via remote debugging port to automate within corporate or managed profiles ([docs/MANAGED_PROFILES.md](https://github.com/arpeake/stealth-browser-mcp/blob/master/docs/MANAGED_PROFILES.md)).
+- **Non-intrusive window modes** - Background automation with `offscreen`, `minimized`, `headless`, or `normal` windows that never steal OS focus ([docs/WINDOW_MODES.md](https://github.com/vibheksoni/stealth-browser-mcp/blob/master/docs/WINDOW_MODES.md)).
+- **Enterprise and managed profiles** - Guide for corporate Google Workspace profiles, policy checks, and CDP restrictions ([docs/MANAGED_PROFILES.md](https://github.com/vibheksoni/stealth-browser-mcp/blob/master/docs/MANAGED_PROFILES.md)).
+- **Attach to running Chrome** - Connect to an already running Chrome browser via remote debugging port to automate within corporate or managed profiles ([docs/MANAGED_PROFILES.md](https://github.com/vibheksoni/stealth-browser-mcp/blob/master/docs/MANAGED_PROFILES.md)).
 - **Clean MCP integration** - Works through standard MCP clients without custom brokers.
+
+Want the story behind it? Read [How I built stealth-browser-mcp](https://opendoors.wtf/blog/stealth-browser-mcp/) on my blog.
 
 ---
 
@@ -228,7 +232,7 @@ fastmcp install cursor src/server.py --with-requirements requirements.txt
 
 ### 3. HTTP on loopback (token required)
 
-HTTP is the multi-client transport. It always requires a bearer token and binds to `127.0.0.1` by default. Do not put a reverse proxy in front of a loopback bind, and do not bind off loopback unless you understand [docs/SECURITY.md](https://github.com/arpeake/stealth-browser-mcp/blob/master/docs/SECURITY.md).
+HTTP is the multi-client transport. It always requires a bearer token and binds to `127.0.0.1` by default. Do not put a reverse proxy in front of a loopback bind, and do not bind off loopback unless you understand [docs/SECURITY.md](https://github.com/vibheksoni/stealth-browser-mcp/blob/master/docs/SECURITY.md).
 
 Write a token file yourself (mode 0600). The commands below print only the path, never the token:
 
@@ -281,7 +285,7 @@ Use the skill when an LLM struggles to choose the right MCP tool or forgets to v
 
 Stealth Browser MCP provides built-in agent instructions at connect, an input playbook resource, and an interactive prompt to guide AI agents on reliable form input and verification:
 
-- **Instructions at connect**: Delivered during client initialization, summarizing background offscreen execution (`window="offscreen"`), focus guarantees ([docs/WINDOW_MODES.md](https://github.com/arpeake/stealth-browser-mcp/blob/master/docs/WINDOW_MODES.md)), enterprise managed profiles ([docs/MANAGED_PROFILES.md](https://github.com/arpeake/stealth-browser-mcp/blob/master/docs/MANAGED_PROFILES.md)), input primitives, verification rules, and tool surface categories.
+- **Instructions at connect**: Delivered during client initialization, summarizing background offscreen execution (`window="offscreen"`), focus guarantees ([docs/WINDOW_MODES.md](https://github.com/vibheksoni/stealth-browser-mcp/blob/master/docs/WINDOW_MODES.md)), enterprise managed profiles ([docs/MANAGED_PROFILES.md](https://github.com/vibheksoni/stealth-browser-mcp/blob/master/docs/MANAGED_PROFILES.md)), input primitives, verification rules, and tool surface categories.
 - **Input playbook resource (`stealth://guide/input`)**: A comprehensive Markdown resource documenting exact recipes for single-line text, multiline textareas, contenteditable rich text, numeric validation, native and custom dropdowns, tag chips, and file uploads.
 - **Interactive recipe prompt (`how_to_input`)**: An MCP prompt that returns recommended tool calls, argument examples, verification methods, and pitfalls for a specific `field_type` (e.g. `text`, `textarea`, `rich_text`, `number`, `select`, `dropdown`, `chips`, `file`), or the full summary when omitted.
 
@@ -291,42 +295,41 @@ Stealth Browser MCP provides built-in agent instructions at connect, an input pl
 
 This server exposes powerful local browser-control primitives: CDP execution, page JavaScript execution, cookie/storage access, network interception, dynamic hooks, header mutation, navigation, and file uploads from allowlisted local paths.
 
-Treat the MCP client or agent as the security principal. The recommended deployment is local `stdio` transport with a trusted desktop MCP client. HTTP transport always requires a bearer token, binds to loopback by default, and rejects unexpected Host and Origin values. Do not bind HTTP off loopback. See [docs/SECURITY.md](https://github.com/arpeake/stealth-browser-mcp/blob/master/docs/SECURITY.md).
+Treat the MCP client or agent as the security principal. The recommended deployment is local `stdio` transport with a trusted desktop MCP client. HTTP transport always requires a bearer token, binds to loopback by default, and rejects unexpected Host and Origin values. Do not bind HTTP off loopback. See [docs/SECURITY.md](https://github.com/vibheksoni/stealth-browser-mcp/blob/master/docs/SECURITY.md).
 
 ---
 
 ## Modular Architecture
 
-Choose exactly what functionality you need. Run the 33-tool core surface (default) or the full 123-tool suite.
+Choose exactly what functionality you need. Run the full 125-tool suite (default) or list only the 33-tool core surface.
 
 Stealth Browser MCP separates tool visibility (--tools core|full) vs availability (--minimal, --xpool-safe, --disable-*):
-- **Visibility (`--tools core|full`)**: Governs which tools are advertised in `tools/list`. In `core` mode (the default), 33 essential tools are listed while extended tools remain callable by name and expandable on demand. In `full` mode, all registered tools are listed.
+- **Visibility (`--tools core|full`)**: Governs which tools are advertised in `tools/list`. In `full` mode (the default), all registered tools are listed. In `core` mode, 33 essential tools are listed while extended tools remain callable by name and expandable on demand.
 - **Availability (`--minimal`, `--xpool-safe`, `--disable-*`)**: Governs which tools exist at all. Availability flags unregister tools so they are completely removed.
 
 | Mode / Flag | Tools | Type | Description |
 |-------------|-------|------|-------------|
-| **Core** (default) | 33 | Visibility | Essential navigation, attach/spawn (`attach_browser`, `spawn_browser`), input, tabs, cookies, and screenshots (extended tools remain callable by name) |
-| **Full** (`--tools full`) | 123 | Visibility | Advertises all 123 tools in `tools/list` |
-| **Minimal** (`--minimal`) | 38 | Availability | Keeps only browser management and element interaction (disables other sections) |
-| **Xpool safe** (`--xpool-safe`) | 105 | Availability | Disables CDP function tools that trigger `Runtime.enable` |
+| **Core** (`--tools core`) | 33 | Visibility | Essential navigation, attach/spawn (`attach_browser`, `spawn_browser`), input, tabs, cookies, and screenshots (extended tools remain callable by name) |
+| **Full** (default) | 125 | Visibility | Advertises all 125 tools in `tools/list` |
+| **Minimal** (`--minimal`) | 41 | Availability | Keeps only browser management and element interaction (disables other sections) |
+| **Xpool safe** (`--xpool-safe`) | 108 | Availability | Disables CDP function tools that trigger `Runtime.enable` |
 | **Custom** (`--disable-*`) | Variable | Availability | Disables specific sections entirely |
 
-> Note: `--agent` and `STEALTH_MCP_PROFILE=agent` are deprecated aliases of the default `--tools core` visibility profile. They are accepted without error and remove nothing.
+> Note: `--agent` and `STEALTH_MCP_PROFILE=agent` are deprecated aliases of `--tools core`.
 
 ### Tool Surface
 
-By default, Stealth Browser MCP operates in **core mode** to minimize connect handshake overhead. At connect time, MCP clients fetch parameter schemas and descriptions for all visible tools:
-- **Full surface (123 tools, uncompacted)**: ~105K characters (~26K tokens)
+Use **core mode** (`--tools core`) to lower connect overhead. At connect time, MCP clients fetch parameter schemas and descriptions for all visible tools:
+- **Full surface (uncompacted)**: ~105K characters (~26K tokens)
 - **Compacted surface**: ~80K characters (~20K tokens)
-- **Core surface (default, 33 tools)**: <40K characters (<10K tokens)
+- **Core surface (33 tools)**: <40K characters (<10K tokens)
 
 In core mode, 33 essential tools (including `attach_browser` and `spawn_browser`) are listed. Extended tools remain fully functional and callable by name at any time without blocking.
 
 - **Dynamic expansion**: Call `expand_tools(category="input")` to add a specific category's tools to `tools/list` for the current session, or `expand_tools(category="all")` to reveal all tools.
 - **Catalog resource**: Read `stealth://tools/reference` to view a complete Markdown catalog of all tools grouped by category with one-line descriptions.
 - **Category discovery**: Call `list_tool_categories()` to get tool counts, category memberships, and the active mode.
-- **Mode selection**: Run with `--tools full` or set `STEALTH_MCP_TOOLS=full` (CLI flag takes precedence) to disable filtering and list all 123 tools by default.
-- **Deprecated aliases**: `--agent` and `STEALTH_MCP_PROFILE=agent` are deprecated aliases of the default `--tools core` visibility profile; they accept without error and remove nothing.
+- **Mode selection**: Run with `--tools core` or set `STEALTH_MCP_TOOLS=core` (CLI flag takes precedence) to list only the core tools.
 - **Compacted tool descriptions**: Tool descriptions and parameter schemas are compacted in place to minimize connect-time token overhead. Verbose docstring sections, redundant schema titles, and default-null entries are stripped while preserving nullable types, argument defaults, and validation.
 - **Optional `instance_id`**: For single-browser sessions, `instance_id` is optional across all tools in both visibility profiles. When omitted, server middleware automatically resolves and injects the session's active browser.
 
@@ -346,7 +349,7 @@ Use `--debug` or set `STEALTH_BROWSER_DEBUG=1` to enable verbose server diagnost
 
 | Section | Tools | Description |
 |---------|-------|-------------|
-| `browser-management` | 20 | Core browser operations |
+| `browser-management` | 22 | Core browser operations |
 | `element-interaction` | 19 | Page interaction and manipulation |
 | `element-extraction` | 9 | Element cloning and extraction |
 | `file-extraction` | 9 | File-based extraction tools |
@@ -377,22 +380,22 @@ These are environment variables for the MCP server process. Set them in your she
 | `BROWSER_TAB_RECYCLE_NAVIGATIONS` | `0` | Replace the main tab with a fresh one after this many navigations. `0` keeps the same tab, which preserves history and session storage. |
 | `BROWSER_ORPHAN_PROFILE_MAX_AGE` | `21600` | Startup cleanup threshold in seconds for stale `uc_*` temp profiles. Set `0` to disable this startup sweep. |
 | `STEALTH_BROWSER_EXECUTABLE` | auto-detect | Path to the Chrome, Chromium, or Edge executable to launch instead of the auto-detected one. |
-| `BROWSER_FILE_UPLOAD_ALLOWED_DIRS` | repo root or data dir | Directories that `file_upload()` may read from. Separate multiple roots with `;` on Windows or `:` on macOS/Linux. Defaults to the repo root for a clone and to the `uploads` folder in the data directory for an installed package. |
+| `BROWSER_FILE_UPLOAD_ALLOWED_DIRS` | `uploads` in the data dir | Directories that `file_upload()` may read from. Separate multiple roots with `;` on Windows or `:` on macOS/Linux. |
 | `STEALTH_BROWSER_MCP_DATA_DIR` | repo root or user data dir | Where element clones and large responses are written. Defaults to the repo root for a clone, and for an installed package to `%LOCALAPPDATA%\stealth-browser-mcp` on Windows, `~/Library/Application Support/stealth-browser-mcp` on macOS, or `$XDG_DATA_HOME/stealth-browser-mcp` (`~/.local/share/stealth-browser-mcp`) on Linux. |
 | `STEALTH_BROWSER_DEBUG` | `0` | Enable verbose debug logging to `stderr` when set to `1`. |
 | `DEBUG` | `0` | Legacy alias for `STEALTH_BROWSER_DEBUG`. |
 | `XPOOL_SAFE_MODE` | `0` | Disable the `cdp-functions` section at startup. |
 | `PORT` | `8000` | Default HTTP port when `--port` is not provided. |
 | `STEALTH_ALLOW_CODE_HOOKS` | unset | Allow `create_dynamic_hook` / `validate_hook_function` to compile caller Python on the server. Off by default. The server refuses to start if this is set and HTTP is bound off loopback. Use `create_simple_dynamic_hook` instead. |
-| `STEALTH_MANAGED_PROFILES_ROOT` | `data_dir()` | Directory that `spawn_browser(user_data_dir=...)` must stay under. Paths outside this root, including symlink escapes, are rejected. Also used as the default when a relative `user_data_dir` is given. |
-| `STEALTH_ALLOW_FILE_URLS` | unset | Allow `navigate` / `new_tab` to open `file:`, `chrome:`, or `devtools:` URLs. Off by default because those schemes can read host files or browser internals. |
+| `STEALTH_MANAGED_PROFILES_ROOT` | `profiles` in the data dir | Directory that `spawn_browser(user_data_dir=...)` must stay under. Paths outside this root, including symlink escapes, are rejected. Also used as the default when a relative `user_data_dir` is given. |
+| `STEALTH_ALLOW_FILE_URLS` | unset | Allow `navigate` / `new_tab` to open `file:`, `chrome:`, `devtools:`, and other local URLs. Off by default because those schemes can read host files or browser internals. Cloud metadata addresses are always blocked. |
 | `STEALTH_ALLOW_RAW_CDP` | unset | Allow `execute_cdp_command` to call methods outside the allowlist. Off by default. Navigation URLs still go through the file:/chrome: block. `setDownloadBehavior` still requires a `download_path` under the caller's session workspace (or `data_dir()` in stdio). The server refuses to start if this is set and HTTP is bound off loopback. |
 | `STEALTH_ALLOW_ATTACH` | unset | Allow `attach_browser` in HTTP mode. Off by default. When on, attach is limited to a Chrome this server spawned for the calling session, or to an external browser this server does not already own. stdio mode does not need this flag. |
 | `STEALTH_ALLOW_REMOTE_ATTACH` | unset | Allow `attach_browser` to a non-loopback host. Off by default. Ignored when HTTP is bound off loopback. In HTTP mode, `STEALTH_ALLOW_ATTACH=1` is also required. |
-| `STEALTH_EXPORT_DIRS` | unset | Extra directories `write` paths may use (screenshots, exports). `BROWSER_FILE_UPLOAD_ALLOWED_DIRS` is read-only and does not widen writes. |
+| `STEALTH_EXPORT_DIRS` | unset | Extra directories that screenshots, network exports, HAR files, and debug logs may be written to. Without it they stay in the `exports` folder of the data directory, and existing files are never replaced. `BROWSER_FILE_UPLOAD_ALLOWED_DIRS` is read-only and does not widen writes. |
 | `STEALTH_MCP_SESSION_TTL` | `600` | Seconds of HTTP inactivity before a session's browsers are closed. `0` disables this expiry. |
-| `STEALTH_ALLOW_SEED_REFRESH` | unset | Allow `refresh_seed` in HTTP mode to copy from a real browser profile or `source_dir`. Off by default. Refused off loopback and behind a proxy. `source_dir` must stay under a known browser profile root. stdio does not need this flag. |
-| `STEALTH_ALLOW_SEED_PASSWORDS` | unset | Allow `refresh_seed(include_passwords=true)` or `include_cards=true`. Off by default. Also requires `STEALTH_ALLOW_SEED_REFRESH=1` in HTTP mode. Refused off loopback and behind a proxy. |
+| `STEALTH_ALLOW_SEED_REFRESH` | unset | Allow `refresh_seed` to copy logged-in sessions from a real browser profile or `source_dir`, over stdio and HTTP. Off by default. Refused off loopback and behind a proxy. `source_dir` must stay under a known browser profile root. |
+| `STEALTH_ALLOW_SEED_PASSWORDS` | unset | Allow `refresh_seed(include_passwords=true)` or `include_cards=true`. Off by default. Also requires `STEALTH_ALLOW_SEED_REFRESH=1`. Refused off loopback and behind a proxy. |
 
 **PowerShell example:**
 
@@ -441,20 +444,20 @@ client = Client(
 
 - `spawn_browser(idle_timeout_seconds=1800)` keeps that instance for 30 minutes of inactivity.
 - `spawn_browser(idle_timeout_seconds=0)` disables idle reaping for that one instance.
-- `spawn_browser(window="offscreen")` configures window mode (`offscreen`, `minimized`, `headless`, `normal`); see [docs/WINDOW_MODES.md](https://github.com/arpeake/stealth-browser-mcp/blob/master/docs/WINDOW_MODES.md).
+- `spawn_browser(window="offscreen")` configures window mode (`offscreen`, `minimized`, `headless`, `normal`); see [docs/WINDOW_MODES.md](https://github.com/vibheksoni/stealth-browser-mcp/blob/master/docs/WINDOW_MODES.md).
 
 ---
 
 ## Security
 
-This server is for a single-user host. Spawned Chrome exposes a loopback DevTools port with no DevTools authentication, so other local users can attach to it. Do not run it on a shared login or a shared netns. See [docs/SECURITY.md](https://github.com/arpeake/stealth-browser-mcp/blob/master/docs/SECURITY.md).
+This server is for a single-user host. Spawned Chrome exposes a loopback DevTools port with no DevTools authentication, so other local users can attach to it. Do not run it on a shared login or a shared netns. See [docs/SECURITY.md](https://github.com/vibheksoni/stealth-browser-mcp/blob/master/docs/SECURITY.md).
 
 ---
 
 ## Toolbox
 
 <details>
-<summary><strong>Browser Management (9)</strong></summary>
+<summary><strong>Browser Management (22)</strong></summary>
 
 | Tool | Description |
 |------|-------------|
@@ -467,11 +470,24 @@ This server is for a single-user host. Spawned Chrome exposes a loopback DevTool
 | `go_back()` | Navigate back in history |
 | `go_forward()` | Navigate forward in history |
 | `reload_page()` | Reload current page |
+| `get_dialogs()` | List pending and recently handled JavaScript dialogs for a browser instance |
+| `handle_dialog()` | Accept or dismiss a pending JavaScript dialog |
+| `wait_for()` | Wait for page or element conditions |
+| `wait_for_download()` | Wait for a file download to complete in the session download directory |
+| `snapshot_seed()` | Take a snapshot of a seed directory |
+| `list_seed_snapshots()` | List snapshots for a seed directory |
+| `restore_seed_snapshot()` | Restore a seed directory from a snapshot |
+| `save_to_seed()` | Save a running session's profile state back into its seed (or a new seed name) |
+| `list_sources()` | List installed browser profile sources and existing seeds with their age |
+| `refresh_seed()` | Refresh or create a curated browser profile seed from a source browser |
+| `profile_policy_report()` | Inspect chrome://policy to report enterprise policies, blockers, and warnings |
+| `expand_tools()` | Expand a tool category for the current session to make its tools visible in tools/list |
+| `list_tool_categories()` | List all tool categories and their tool names, counts, and current mode |
 
 </details>
 
 <details>
-<summary><strong>Element Interaction (13)</strong></summary>
+<summary><strong>Element Interaction (19)</strong></summary>
 
 | Tool | Description |
 |------|-------------|
@@ -488,13 +504,19 @@ This server is for a single-user host. Spawned Chrome exposes a loopback DevTool
 | `execute_script()` | Run page JavaScript |
 | `get_page_content()` | Read page HTML and text |
 | `take_screenshot()` | Capture screenshots |
+| `fill()` | Fill an input, textarea, select, combobox, or contenteditable element with verification |
+| `fill_element()` | Fill an input field with text (alias for fill) |
+| `drop_files()` | Drop files onto a drag-and-drop zone element via CDP Input.dispatchDragEvent / DataTransfer events |
+| `choose_option()` | Select an option from a custom combobox, listbox, or React-select widget |
+| `get_accessibility_snapshot()` | Get an accessibility snapshot of the page |
+| `take_accessibility_snapshot()` | Take an accessibility snapshot of the page (alias for get_accessibility_snapshot) |
 
-`take_screenshot` returns an MCP image with metadata (format, size, scale, quality, byte count, SHA-256), so remote clients can show it without reading the server's disk. Large captures, such as long full-page screenshots, are scaled down to fit client limits (8000 px per side, about 5 MB), and the metadata reports the original size. Pass `format="jpeg"` with a lower `quality`, or `max_width`, for smaller images, `selector` to capture an element, `clip` for a page region, or `file_path` to save the full-resolution image on the server.
+`take_screenshot` returns an MCP image with metadata (format, size, scale, quality, byte count, SHA-256), so remote clients can show it without reading the server's disk. Large captures, such as long full-page screenshots, are scaled down to fit client limits (8000 px per side, about 5 MB), and the metadata reports the original size. Pass `format="jpeg"` with a lower `quality`, or `max_width`, for smaller images, `selector` to capture an element, `clip` for a page region, or `file_path` to also save the full-resolution image as a new file in the `exports` folder.
 
 </details>
 
 <details>
-<summary><strong>Network Debugging (10)</strong></summary>
+<summary><strong>Network Debugging (11)</strong></summary>
 
 | Tool | Description |
 |------|-------------|
@@ -508,22 +530,25 @@ This server is for a single-user host. Spawned Chrome exposes a loopback DevTool
 | `set_network_capture_filters()` | Configure capture filters |
 | `get_network_capture_filters()` | Read active capture filters |
 | `modify_headers()` | Add or replace request headers |
+| `export_har()` | Export captured network traffic for an instance as a HAR 1.2 document |
 
 </details>
 
 <details>
-<summary><strong>Cookies and Storage (3)</strong></summary>
+<summary><strong>Cookies and Storage (5)</strong></summary>
 
 | Tool | Description |
 |------|-------------|
 | `get_cookies()` | Read cookies |
 | `set_cookie()` | Set cookies |
 | `clear_cookies()` | Clear cookies |
+| `save_session()` | Save browser session state (cookies and localStorage per origin) to JSON |
+| `restore_session()` | Restore browser session state (cookies and localStorage per origin) from JSON |
 
 </details>
 
 <details>
-<summary><strong>Debugging (7)</strong></summary>
+<summary><strong>Debugging (8)</strong></summary>
 
 | Tool | Description |
 |------|-------------|
@@ -534,6 +559,7 @@ This server is for a single-user host. Spawned Chrome exposes a loopback DevTool
 | `hot_reload()` | Reload modules without server restart |
 | `reload_status()` | Check module reload status |
 | `validate_browser_environment_tool()` | Diagnose browser/platform compatibility |
+| `doctor()` | Check browsers, keyring, and environment health |
 
 </details>
 
@@ -603,7 +629,7 @@ This server is for a single-user host. Spawned Chrome exposes a loopback DevTool
 </details>
 
 <details>
-<summary><strong>CDP Function Execution (14)</strong></summary>
+<summary><strong>CDP Function Execution (17)</strong></summary>
 
 | Tool | Description |
 |------|-------------|
@@ -660,8 +686,8 @@ Detection results are point-in-time and depend on site policy, region, browser v
 | Network debugging | Full request/response inspection through AI tools | Basic |
 | API reverse engineering | Payload inspection through chat | Manual tools only |
 | Dynamic hook system | Restricted Python hooks for real-time interception | Not available |
-| Modular architecture | 11 sections, 33-123 tools | Fixed tool surface |
-| Total tools | 123 customizable tools | About 20 |
+| Modular architecture | 11 sections, 33-125 tools listed | Fixed tool surface |
+| Total tools | 125 customizable tools | About 20 |
 
 ---
 
@@ -686,7 +712,7 @@ The server reaps idle browser instances automatically and performs startup clean
 Older versions let Chrome copy its app bundle into `com.google.Chrome.code_sign_clone` at every launch, and the copy stayed behind when an instance crashed or was killed. The server now launches Chrome with `MacAppCodeSignClone` turned off, so no new copies are made. To remove copies left by older versions, quit Chrome and run `rm -rf /private/var/folders/*/*/X/com.google.Chrome.code_sign_clone` (use `com.microsoft.edgemac.code_sign_clone` for Edge).
 
 **Too many tools cluttering the AI chat**
-Use core mode (default, 33 tools), `--minimal` for 38 tools, `--xpool-safe` for xpool-compatible operation, or selectively disable sections:
+Use `--tools core` (33 tools), `--minimal` for 41 tools, `--xpool-safe` for xpool-compatible operation, or selectively disable sections:
 
 ```bash
 python src/server.py --disable-cdp-functions --disable-dynamic-hooks --disable-progressive-cloning

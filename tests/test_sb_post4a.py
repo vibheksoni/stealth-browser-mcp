@@ -391,6 +391,7 @@ class SpawnTimeoutAndProfileInUseTests(unittest.TestCase):
     def setUp(self):
         self.bm = BrowserManager()
         self.root = managed_profiles_root()
+        self.root.mkdir(parents=True, exist_ok=True)
         self.temp_dir = tempfile.mkdtemp(prefix="stealth_test_profile_", dir=str(self.root))
 
     def tearDown(self):

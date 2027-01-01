@@ -48,7 +48,7 @@ class SessionFileIsolationTests(unittest.TestCase):
         }
         with set_current_mcp_session_id("session-A"):
             saved = write_session_file(default_session_path("inst-A"), state)
-            relative = "sessions/session_inst-A.json"
+            relative = "saved_sessions/session_inst-A.json"
             self.assertEqual(json.loads(read_managed_text(relative))["cookies"][0]["value"], "A-ONLY-COOKIE")
 
         with set_current_mcp_session_id("session-B"):
@@ -101,4 +101,4 @@ class SessionFileIsolationTests(unittest.TestCase):
         with set_current_mcp_session_id(None):
             self.assertEqual(session_workspace_dir(), self.data)
             path = default_session_path("inst-X")
-        self.assertEqual(path, self.data / "sessions" / "session_inst-X.json")
+        self.assertEqual(path, self.data / "saved_sessions" / "session_inst-X.json")

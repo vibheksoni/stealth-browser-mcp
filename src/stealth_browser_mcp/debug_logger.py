@@ -487,10 +487,10 @@ class DebugLogger:
             return self._export_json(debug_data, filepath)
 
     def _export_gzip_pickle(self, debug_data: Dict[str, Any], filepath: str) -> str:
-        if not filepath.endswith('.pkl.gz'):
-            filepath = filepath.replace('.json', '.pkl.gz')
+        if filepath.endswith('.json'):
+            filepath = f"{filepath[:-len('.json')]}.pkl.gz"
 
-        with gzip.open(filepath, 'wb') as f:
+        with gzip.open(filepath, 'xb') as f:
             pickle.dump(debug_data, f, protocol=pickle.HIGHEST_PROTOCOL)
 
         file_size = os.path.getsize(filepath)
@@ -504,10 +504,10 @@ class DebugLogger:
 
     def _export_pickle(self, debug_data: Dict[str, Any], filepath: str) -> str:
         """Export using pickle (fast for medium data)."""
-        if not filepath.endswith('.pkl'):
-            filepath = filepath.replace('.json', '.pkl')
+        if filepath.endswith('.json'):
+            filepath = f"{filepath[:-len('.json')]}.pkl"
 
-        with open(filepath, 'wb') as f:
+        with open(filepath, 'xb') as f:
             pickle.dump(debug_data, f, protocol=pickle.HIGHEST_PROTOCOL)
 
         file_size = os.path.getsize(filepath)
@@ -521,7 +521,7 @@ class DebugLogger:
 
     def _export_json(self, debug_data: Dict[str, Any], filepath: str) -> str:
         """Export using JSON (human readable but slower)."""
-        with open(filepath, 'w', encoding='utf-8') as f:
+        with open(filepath, 'x', encoding='utf-8') as f:
             json.dump(debug_data, f, separators=(',', ':'), default=str)
 
         file_size = os.path.getsize(filepath)

@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from stealth_browser_mcp import screenshot_clip, screenshot_encoder
+from stealth_browser_mcp.path_policy import SCREENSHOT_SUFFIXES, resolve_export_path, write_private_bytes
 from stealth_browser_mcp.screenshot_clip import (
     capture_clip_screenshot,
     compute_clip_from_rect,
@@ -82,8 +83,9 @@ class ScreenshotContentTests(unittest.TestCase):
             capture_clip_screenshot=capture_clip_screenshot,
             compute_clip_from_rect=compute_clip_from_rect,
             screenshot_clip=screenshot_clip,
-            resolve_managed_path=__import__("stealth_browser_mcp.path_policy", fromlist=["resolve_managed_path"]).resolve_managed_path,
-            write_private_bytes=__import__("stealth_browser_mcp.path_policy", fromlist=["write_private_bytes"]).write_private_bytes,
+            SCREENSHOT_SUFFIXES=SCREENSHOT_SUFFIXES,
+            resolve_export_path=resolve_export_path,
+            write_private_bytes=write_private_bytes,
         )
         exec(compile(ast.Module(body=[function], type_ignores=[]), str(ROOT / "src/stealth_browser_mcp/server.py"), "exec"), namespace)
         return mcp
@@ -171,6 +173,17 @@ class ScreenshotContentTests(unittest.TestCase):
             or str(target) in result.content[0].text
         )
         self.assertNotIn("Read tool", result.content[0].text)
+
+    def test_file_export_never_replaces_or_escapes(self):
+        root = Path(self.directory.name)
+        existing = root / "exports" / "existing.png"
+        existing.parent.mkdir()
+        existing.write_bytes(b"keep")
+        for path in (str(existing), "../escape.png", "capture.txt", str(root / "outside.png")):
+            with self.subTest(path=path):
+                self.assertTrue(self.call(file_path=path).isError)
+        self.assertEqual(existing.read_bytes(), b"keep")
+        self.assertEqual(self.captures, [])
 
     def test_invalid_format_fails_before_capture(self):
         self.assertTrue(self.call(format="gif").isError)

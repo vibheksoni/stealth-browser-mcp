@@ -12,12 +12,9 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 from datetime import datetime
 
 import nodriver as uc
-from . import nodriver_compat
-
-nodriver_compat.apply()
 from nodriver import Browser, Tab
 
-from . import cdp_raw, nodriver_registry
+from . import cdp_raw, nodriver_compat, nodriver_registry
 from .browser_launcher import launch_browser, _stop_process, clear_profile_locks
 from .dialog_manager import DialogManager
 from .debug_logger import debug_logger
@@ -29,7 +26,7 @@ from .persistent_storage import persistent_storage
 from .dynamic_hook_system import dynamic_hook_system
 from .platform_utils import get_platform_info, check_browser_executable, merge_browser_args
 from .browser_args_policy import validate_browser_args, validate_sandbox, validate_user_data_dir
-from .path_policy import reject_blocked_url
+from .path_policy import PathPolicyError, is_metadata_url, reject_blocked_url
 from .process_cleanup import process_cleanup
 from .proxy_forwarder import AuthenticatedProxyForwarder
 from .proxy_utils import (
@@ -50,6 +47,8 @@ from .window_mode import (
     resolve_window_mode,
     window_launch_args,
 )
+
+nodriver_compat.apply()
 
 HEADLESS_UA_TOKEN = "HeadlessChrome/"
 HEADLESS_UA_PROBE_TIMEOUT = 40.0
@@ -1854,6 +1853,10 @@ class BrowserManager:
                     tab.evaluate("document.title"),
                     timeout=remaining,
                 )
+
+                if is_metadata_url(str(final_url or "")):
+                    await self._send_within(tab, uc.cdp.page.navigate("about:blank"), 2.0)
+                    raise PathPolicyError("navigation to cloud metadata addresses is blocked")
 
                 is_chrome_error = False
                 if final_url:

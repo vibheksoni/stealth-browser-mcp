@@ -333,6 +333,7 @@ class FakeChildProcess:
         return self.returncode
 
 
+@unittest.skipIf(os.name == "nt", "pipe transport is not supported on Windows")
 class PipeBrowserEarlyFailureTests(unittest.IsolatedAsyncioTestCase):
     """SB-POST-2: verify no NameError, no fd leak, and child reaped if PipeBrowser fails."""
 

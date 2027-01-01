@@ -478,7 +478,7 @@ class ScreenshotReturnsImageContentTests(unittest.TestCase):
 
     def test_screenshot_with_file_path_returns_image_content_and_path(self):
         tmpdir = tempfile.mkdtemp()
-        target_path = str(Path(tmpdir) / "shot.png")
+        target_path = str(Path(tmpdir) / "exports" / "shot.png")
         old_data = os.environ.get("STEALTH_BROWSER_MCP_DATA_DIR")
         os.environ["STEALTH_BROWSER_MCP_DATA_DIR"] = tmpdir
         try:

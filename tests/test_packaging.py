@@ -60,7 +60,8 @@ class CheckoutLayoutTests(unittest.TestCase):
             os.environ.pop(paths.DATA_DIR_ENV, None)
             self.assertEqual(paths.source_checkout_root(), ROOT)
             self.assertEqual(paths.clone_output_dir(), ROOT / "element_clones")
-            self.assertEqual(paths.default_upload_root(), ROOT)
+            self.assertNotEqual(paths.default_upload_root(), ROOT)
+            self.assertEqual(paths.default_upload_root(), ROOT / "uploads")
 
 
 class PackageContentsTests(unittest.TestCase):

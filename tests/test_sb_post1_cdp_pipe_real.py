@@ -31,6 +31,7 @@ from stealth_browser_mcp.platform_utils import sandbox_must_be_disabled
 RUN_BROWSER_TESTS = os.getenv("STEALTH_BROWSER_TESTS", "").strip().lower() in {"1", "true", "yes"}
 
 
+@unittest.skipIf(os.name == "nt", "pipe transport is not supported on Windows")
 class CdpPipeRealBrowserTests(unittest.IsolatedAsyncioTestCase):
     """Real Chrome tests over inherited CDP pipe."""
 

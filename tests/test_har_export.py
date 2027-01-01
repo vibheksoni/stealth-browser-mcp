@@ -301,7 +301,7 @@ class HarExportTests(unittest.TestCase):
         """Test serializing HAR document to a JSON file."""
         with tempfile.TemporaryDirectory() as tmpdir:
             os.environ["STEALTH_BROWSER_MCP_DATA_DIR"] = tmpdir
-            filepath = str(Path(tmpdir) / "nested" / "capture.har")
+            filepath = str(Path(tmpdir) / "exports" / "nested" / "capture.har")
             har = build_har([{"request": {"url": "https://example.com"}}])
             success = export_to_json(har, filepath)
             self.assertTrue(success)
@@ -431,7 +431,7 @@ class ServerExportHarToolTests(unittest.IsolatedAsyncioTestCase):
             with tempfile.TemporaryDirectory() as tmpdir:
                 old_data = os.environ.get("STEALTH_BROWSER_MCP_DATA_DIR")
                 os.environ["STEALTH_BROWSER_MCP_DATA_DIR"] = tmpdir
-                out_path = str(Path(tmpdir) / "output.har")
+                out_path = str(Path(tmpdir).resolve() / "exports" / "output.har")
                 result = await server.export_har.fn(instance_id=instance_id, path=out_path)
                 self.assertEqual(result, out_path)
                 self.assertTrue(Path(out_path).exists())

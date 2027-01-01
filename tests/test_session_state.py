@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 import urllib.parse
 from pathlib import Path
 from types import SimpleNamespace
@@ -46,6 +47,13 @@ def _safe_cleanup_dir(dir_path: Optional[str]) -> None:
         shutil.rmtree(dir_path, ignore_errors=True)
     except Exception:
         pass
+
+
+def setUpModule():
+    """Allow browser profiles in the temporary directory for this module."""
+    environment = mock.patch.dict(os.environ, {"STEALTH_MANAGED_PROFILES_ROOT": tempfile.gettempdir()})
+    environment.start()
+    unittest.addModuleCleanup(environment.stop)
 
 
 class FakeCDPTab:
@@ -213,6 +221,8 @@ class TestSessionStateUnit(unittest.TestCase):
         self.temp_dir = tempfile.mkdtemp(prefix="test_session_unit_")
         self._old_data_dir = os.environ.get("STEALTH_BROWSER_MCP_DATA_DIR")
         os.environ["STEALTH_BROWSER_MCP_DATA_DIR"] = self.temp_dir
+        self.sessions = Path(self.temp_dir) / "saved_sessions"
+        self.sessions.mkdir()
 
     def tearDown(self) -> None:
         if self._old_data_dir is None:
@@ -230,7 +240,7 @@ class TestSessionStateUnit(unittest.TestCase):
 
     def test_write_and_read_session_file_mode_0600(self) -> None:
         """Verify session file is written with mode 0600 on POSIX and round-trips JSON."""
-        target_file = Path(self.temp_dir) / "test_session.json"
+        target_file = self.sessions / "test_session.json"
         state = {
             "cookies": [
                 {
@@ -270,7 +280,7 @@ class TestSessionStateUnit(unittest.TestCase):
 
     def test_write_session_file_overwrites_with_mode_0600(self) -> None:
         """Verify overwriting an existing file resets its permissions to mode 0600."""
-        target_file = Path(self.temp_dir) / "existing.json"
+        target_file = self.sessions / "existing.json"
         target_file.write_text("{}", encoding="utf-8")
         if os.name == "posix":
             os.chmod(target_file, 0o644)
@@ -282,16 +292,16 @@ class TestSessionStateUnit(unittest.TestCase):
 
     def test_read_session_file_errors(self) -> None:
         """Verify read_session_file raises appropriate errors on missing or invalid files."""
-        nonexistent = Path(self.temp_dir) / "does_not_exist.json"
+        nonexistent = self.sessions / "does_not_exist.json"
         with self.assertRaises(FileNotFoundError):
             session_state.read_session_file(nonexistent)
 
-        invalid_json = Path(self.temp_dir) / "invalid.json"
+        invalid_json = self.sessions / "invalid.json"
         invalid_json.write_text("not json content", encoding="utf-8")
         with self.assertRaises(Exception):
             session_state.read_session_file(invalid_json)
 
-        array_json = Path(self.temp_dir) / "array.json"
+        array_json = self.sessions / "array.json"
         array_json.write_text("[]", encoding="utf-8")
         with self.assertRaises(ValueError):
             session_state.read_session_file(array_json)
@@ -459,7 +469,7 @@ class TestSessionStateUnit(unittest.TestCase):
         browser_a = FakeBrowserForSession([tab_a])
         manager_a = create_fake_manager(browser_a, tab_a)
 
-        saved_file = Path(self.temp_dir) / "roundtrip_session.json"
+        saved_file = self.sessions / "roundtrip_session.json"
 
         async def step_1() -> Dict[str, Any]:
             return await session_state.save_session(
@@ -499,7 +509,7 @@ class TestSessionStateUnit(unittest.TestCase):
         tab_b.url = "http://127.0.0.1:54321/app"
 
         async def step_3() -> Dict[str, Any]:
-            second_file = Path(self.temp_dir) / "roundtrip_b.json"
+            second_file = self.sessions / "roundtrip_b.json"
             return await session_state.save_session(
                 "test_inst",
                 file_path=str(second_file),
@@ -569,6 +579,9 @@ class TestSessionStateGated(unittest.TestCase):
             temp_dir_a = tempfile.mkdtemp(prefix="stealth_session_real_a_")
             temp_dir_b = tempfile.mkdtemp(prefix="stealth_session_real_b_")
             session_file_path = Path(temp_dir_a) / "saved_session.json"
+            environment = mock.patch.dict(os.environ, {"STEALTH_EXPORT_DIRS": temp_dir_a})
+            environment.start()
+            self.addCleanup(environment.stop)
 
             manager_a = BrowserManager()
             manager_b = BrowserManager()

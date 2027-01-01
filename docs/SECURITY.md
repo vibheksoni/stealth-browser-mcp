@@ -13,7 +13,8 @@ to that port and drive the browser.
 Do not run this server on a shared login or a shared netns.
 Attaching to a browser that is already running still needs the port.
 
-An opt-in transport closes this gap for browsers this server spawns.
+An opt-in transport closes this gap for browsers this server spawns on
+Linux and macOS. It is not supported on Windows.
 Set STEALTH_CDP_TRANSPORT=pipe to launch spawned Chrome with
 --remote-debugging-pipe instead of a loopback --remote-debugging-port
 (see src/stealth_browser_mcp/cdp_pipe.py). CDP then runs over inherited
@@ -80,14 +81,13 @@ a bind-scope flag.
   `STEALTH_ALLOW_ATTACH=1` is also required. Combined with attach, this
   is the most sensitive pair of flags; leave them off unless you need
   them.
-- `STEALTH_ALLOW_SEED_REFRESH=1`: allows `refresh_seed` in HTTP mode to
-  copy from a real browser profile or `source_dir`. `source_dir` must
+- `STEALTH_ALLOW_SEED_REFRESH=1`: allows `refresh_seed`, over stdio and
+  HTTP, to copy from a real browser profile or `source_dir`. `source_dir` must
   stay under a known browser profile root, and `profile` must be a
-  relative profile name (no `..` or absolute path). stdio does not need
-  this flag. Seeds are a shared, machine-level namespace: any session
+  relative profile name (no `..` or absolute path). Seeds are a shared, machine-level namespace: any session
   can spawn a seed another session saved.
 - `STEALTH_ALLOW_SEED_PASSWORDS=1`: allows `refresh_seed` to copy saved
-  passwords or payment cards. In HTTP mode this also requires
+  passwords or payment cards. This also requires
   `STEALTH_ALLOW_SEED_REFRESH=1`. In multi-client HTTP, every session
   holds the same token, so these flags plus loopback and a non-proxied
   request are the real owner control, not "owns a browser".
@@ -96,6 +96,23 @@ a bind-scope flag.
   URLs, which can read host files or browser internals.
 
 Caller file paths stay under the session workspace or the configured
-write roots (`data_dir()` plus `STEALTH_EXPORT_DIRS`).
+write roots (`exports` and `saved_sessions` in the data directory plus
+`STEALTH_EXPORT_DIRS`). Exports never replace an existing file.
 `BROWSER_FILE_UPLOAD_ALLOWED_DIRS` is read-only and does not widen
 writes.
+
+## Network access
+
+`navigate`, `new_tab`, and `execute_cdp_command` open only `http`, `https`,
+`data`, `blob`, and blank pages, and refuse cloud metadata addresses.
+Localhost and private network pages stay allowed, because testing local
+sites is a normal use. Page scripts and redirects run in the browser, so on
+a cloud host also block metadata and internal networks at the network level.
+
+Assets that the server itself fetches for element cloning must be on a
+public address or on the page's own origin. Redirects are checked too.
+
+## Hooks
+
+`custom_condition` accepts comparisons and a few string methods. It is
+parsed, never executed as Python.

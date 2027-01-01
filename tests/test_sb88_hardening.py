@@ -237,7 +237,7 @@ class SeedPasswordFlagTests(unittest.IsolatedAsyncioTestCase):
     """Q5: refresh_seed(include_passwords) is off by default and owner-only with a flag."""
 
     async def test_include_passwords_blocked_without_flag(self) -> None:
-        with mock.patch.dict(os.environ, {}, clear=False):
+        with mock.patch.dict(os.environ, {"STEALTH_ALLOW_SEED_REFRESH": "1"}):
             os.environ.pop("STEALTH_ALLOW_SEED_PASSWORDS", None)
             with mock.patch("stealth_browser_mcp.server.seed_tools.refresh_seed") as refresh:
                 result = await server.refresh_seed.fn(

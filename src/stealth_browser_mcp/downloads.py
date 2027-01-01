@@ -103,8 +103,8 @@ def get_session_download_dir(
         ws = paths.data_dir()
 
     try:
-        from .mcp_sessions import get_current_mcp_session_id
-        has_session = bool(get_current_mcp_session_id())
+        from .mcp_sessions import get_http_session_id
+        has_session = bool(get_http_session_id())
     except Exception:
         has_session = False
 

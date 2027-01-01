@@ -2,25 +2,28 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import os
 import re
 from pathlib import Path
-from typing import Iterable, List, Optional, Union
-from urllib.parse import urlparse
+from typing import List, Optional, Sequence, Union
+from urllib.parse import unquote, urlsplit
 
 from .file_upload_security import FILE_UPLOAD_ALLOWED_DIRS_ENV, _split_configured_roots
 from .paths import data_dir
 
 ALLOW_FILE_URLS_ENV = "STEALTH_ALLOW_FILE_URLS"
 EXPORT_DIRS_ENV = "STEALTH_EXPORT_DIRS"
-BLOCKED_URL_SCHEMES = frozenset({
-    "file",
-    "chrome",
-    "chrome-untrusted",
-    "chrome-extension",
-    "devtools",
-    "view-source",
-})
+ALLOWED_URL_SCHEMES = frozenset({"http", "https", "data", "blob"})
+ALLOWED_ABOUT_URLS = frozenset({"about:blank", "about:srcdoc"})
+METADATA_HOSTS = frozenset({"metadata", "metadata.google.internal", "metadata.goog"})
+METADATA_ADDRESSES = frozenset({"100.100.100.200", "fd00:ec2::254"})
+EXPORTS_DIR = "exports"
+SAVED_SESSIONS_DIR = "saved_sessions"
+JSON_SUFFIXES = (".json",)
+HAR_SUFFIXES = (".har", ".json")
+DEBUG_LOG_SUFFIXES = (".json", ".pkl", ".pkl.gz")
+SCREENSHOT_SUFFIXES = {"png": (".png",), "jpeg": (".jpg", ".jpeg")}
 
 
 class PathPolicyError(ValueError):
@@ -52,8 +55,8 @@ def session_workspace_dir() -> Path:
     """
     root = data_dir().resolve()
     try:
-        from .mcp_sessions import get_current_mcp_session_id
-        sid = get_current_mcp_session_id()
+        from .mcp_sessions import get_http_session_id
+        sid = get_http_session_id()
     except Exception:
         sid = None
     if not sid:
@@ -80,9 +83,33 @@ def session_workspace_dir() -> Path:
     return resolved
 
 
+def _workspace_roots() -> List[Path]:
+    """
+    Return the workspace folders that caller paths may use.
+
+    Returns:
+        List[Path]: The session workspace for HTTP callers, otherwise the exports
+            and saved session folders, which keeps a source checkout's own files
+            out of reach.
+    """
+    workspace = session_workspace_dir()
+    if workspace != data_dir().resolve():
+        return [workspace]
+    return [workspace / EXPORTS_DIR, workspace / SAVED_SESSIONS_DIR]
+
+
 def allowed_read_roots() -> List[Path]:
-    """Directories that caller file paths may be read from (workspace + upload list)."""
-    roots = [session_workspace_dir()]
+    """
+    Return the folders that caller file paths may be read from.
+
+    Returns:
+        List[Path]: Workspace and upload folders. The export list is added only for
+            local callers, because HTTP clients share it and must not read each
+            other's saved sessions.
+    """
+    roots = _workspace_roots()
+    if session_workspace_dir() == data_dir().resolve():
+        roots.extend(_configured_roots(EXPORT_DIRS_ENV))
     roots.extend(_configured_roots(FILE_UPLOAD_ALLOWED_DIRS_ENV))
     return roots
 
@@ -94,7 +121,7 @@ def allowed_write_roots() -> List[Path]:
     The shared data_dir() root is replaced by the per-session workspace when
     an MCP session is active, so one session cannot read another session's files.
     """
-    roots = [session_workspace_dir()]
+    roots = _workspace_roots()
     roots.extend(_configured_roots(EXPORT_DIRS_ENV))
     return roots
 
@@ -118,11 +145,13 @@ def resolve_under_root(path: Union[str, Path], root: Union[str, Path]) -> Path:
     candidate = Path(path).expanduser()
     if not candidate.is_absolute():
         candidate = root_path / candidate
+    lexical = Path(os.path.normpath(candidate))
+    if not any(_is_under(lexical, base) for base in (Path(root).expanduser(), root_path)):
+        raise PathPolicyError(
+            "rejected path {!r}: must stay under {}".format(path, root_path)
+        )
     try:
-        if candidate.exists() or candidate.is_symlink():
-            resolved = candidate.resolve()
-        else:
-            resolved = candidate.resolve()
+        resolved = lexical.resolve()
     except OSError as exc:
         raise PathPolicyError("rejected path {!r}: {}".format(path, exc)) from exc
     if not _is_under(resolved, root_path):
@@ -148,11 +177,31 @@ def resolve_managed_path(
             last_error = exc
             continue
         if must_exist and not resolved.is_file():
-            raise PathPolicyError("rejected path {!r}: file not found".format(path))
+            last_error = PathPolicyError("rejected path {!r}: file not found".format(path))
+            continue
         return resolved
     if last_error is not None:
         raise last_error
     raise PathPolicyError("rejected path {!r}: no allowed roots".format(path))
+
+
+def resolve_export_path(path: str, suffixes: Sequence[str]) -> Path:
+    """
+    Validate a path for a new export file.
+
+    Args:
+        path (str): Requested path. Relative paths start at the exports folder.
+        suffixes (Sequence[str]): Allowed file name endings.
+
+    Returns:
+        Path: Resolved path that does not exist yet.
+    """
+    if not str(path).lower().endswith(tuple(suffixes)):
+        raise PathPolicyError("rejected path {!r}: must end with {}".format(path, " or ".join(suffixes)))
+    resolved = resolve_managed_path(path, for_write=True)
+    if resolved.exists():
+        raise PathPolicyError("rejected path {!r}: file already exists, choose another name".format(path))
+    return resolved
 
 
 def write_private_bytes(path: Union[str, Path], data: bytes) -> Path:
@@ -230,15 +279,90 @@ def file_urls_allowed() -> bool:
     return _truthy_env(ALLOW_FILE_URLS_ENV)
 
 
+def _parse_browser_ip(host: str) -> Optional[Union[ipaddress.IPv4Address, ipaddress.IPv6Address]]:
+    """
+    Parse an IP host the way browsers do, with short, hex, and octal IPv4 forms.
+
+    Args:
+        host (str): Host name without brackets.
+
+    Returns:
+        Optional[Union[IPv4Address, IPv6Address]]: Address, or None for a name.
+    """
+    try:
+        return ipaddress.ip_address(host.split("%", 1)[0])
+    except ValueError:
+        pass
+    parts = host.split(".")
+    try:
+        numbers = [
+            int(part[2:] or "0", 16) if part.startswith("0x")
+            else int(part, 8 if len(part) > 1 and part.startswith("0") else 10)
+            for part in parts
+        ]
+        if len(parts) > 4 or any(number < 0 or number > 255 for number in numbers[:-1]):
+            return None
+        value = numbers[-1]
+        if value < 0 or value >= 256 ** (5 - len(parts)):
+            return None
+        for index, number in enumerate(numbers[:-1]):
+            value |= number << (8 * (3 - index))
+        return ipaddress.IPv4Address(value)
+    except ValueError:
+        return None
+
+
+def is_metadata_url(url: str) -> bool:
+    """
+    Check whether a URL points at a cloud metadata or link-local address.
+
+    Args:
+        url (str): URL to check.
+
+    Returns:
+        bool: True for known metadata hosts and link-local addresses, in any
+            notation a browser accepts.
+    """
+    try:
+        host = unquote(urlsplit(url).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+    if host in METADATA_HOSTS:
+        return True
+    address = _parse_browser_ip(host)
+    if address is None:
+        return False
+    address = getattr(address, "ipv4_mapped", None) or address
+    return address.is_link_local or str(address) in METADATA_ADDRESSES
+
+
 def reject_blocked_url(url: str) -> str:
-    """Return the URL, or raise PathPolicyError for blocked schemes."""
+    """
+    Return a URL that is safe to open, or raise for a blocked one.
+
+    Args:
+        url (str): Requested URL.
+
+    Returns:
+        str: URL without surrounding control characters and spaces.
+
+    Raises:
+        PathPolicyError: If the scheme or the host is blocked.
+    """
     if url is None:
         raise PathPolicyError("url is required")
-    parsed = urlparse(str(url).strip())
-    scheme = (parsed.scheme or "").lower()
-    if scheme in BLOCKED_URL_SCHEMES and not file_urls_allowed():
+    cleaned = re.sub(r"[\t\r\n]", "", str(url)).strip("".join(map(chr, range(33))))
+    if is_metadata_url(cleaned.replace("\\", "/")):
+        raise PathPolicyError("navigation to cloud metadata addresses is blocked")
+    if file_urls_allowed():
+        return cleaned
+    scheme, separator, _ = cleaned.partition(":")
+    scheme = scheme.lower()
+    about = re.split(r"[?#]", cleaned.lower(), maxsplit=1)[0]
+    if separator and scheme not in ALLOWED_URL_SCHEMES and about not in ALLOWED_ABOUT_URLS:
         raise PathPolicyError(
-            "navigation to {} URLs is blocked. Set STEALTH_ALLOW_FILE_URLS=1 "
-            "only if you intentionally need host-file or chrome: access.".format(scheme)
+            "navigation to {} URLs is blocked. Use an http or https URL, or set "
+            "STEALTH_ALLOW_FILE_URLS=1 only if you intentionally need host-file or "
+            "chrome: access.".format(scheme)
         )
-    return str(url)
+    return cleaned
