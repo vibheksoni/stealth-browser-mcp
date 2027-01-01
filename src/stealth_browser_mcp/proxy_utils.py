@@ -40,16 +40,22 @@ def parse_proxy_config(proxy_url: str) -> ProxyConfig:
     raw = proxy_url.strip()
     value = raw if "://" in raw else f"http://{raw}"
     raw = redact_launch_arg(value)
+    if "@" in raw:
+        raw = f"{value.partition('://')[0]}://<redacted>@{raw.rpartition('@')[2]}"
 
     try:
         parsed = urlsplit(value)
-    except Exception as error:
-        raise ProxyConfigError(f"Invalid proxy URL: {raw}") from error
+    except Exception:
+        raise ProxyConfigError(f"Invalid proxy URL: {raw}") from None
+    try:
+        port = parsed.port
+    except ValueError:
+        raise ProxyConfigError(f"Invalid proxy URL (invalid port): {raw}") from None
 
     hostname = parsed.hostname
     if not hostname:
         raise ProxyConfigError(f"Invalid proxy URL (missing hostname): {raw}")
-    if parsed.port is None:
+    if port is None:
         raise ProxyConfigError(f"Invalid proxy URL (missing port): {raw}")
     if parsed.username is not None and parsed.password is None:
         raise ProxyConfigError(
@@ -61,8 +67,7 @@ def parse_proxy_config(proxy_url: str) -> ProxyConfig:
         )
 
     host = _format_host(hostname)
-    netloc = host
-    netloc = f"{host}:{parsed.port}"
+    netloc = f"{host}:{port}"
 
     scheme = parsed.scheme or "http"
     server = urlunsplit((scheme, netloc, "", "", ""))

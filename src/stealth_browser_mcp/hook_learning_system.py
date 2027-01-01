@@ -445,7 +445,7 @@ def process_request(request):
                     },
                     "custom_condition": {
                         "type": "str",
-                        "description": "Python expression evaluated with 'request' variable",
+                        "description": "Expression over the 'request' dict. Supports comparisons, and/or/not, in, len(), str(), .get(), .lower(), .upper(), .strip(), .startswith(), and .endswith()",
                         "examples": [
                             "len(request['headers']) > 10",
                             "'json' in request['headers'].get('Content-Type', '')",

@@ -247,7 +247,17 @@ $RECYCLE.BIN/
 !COMPARISON.md
 !CONTRIBUTING.md
 !SECURITY.md
+!docs/SECURITY.md
 ![Aa][Gg][Ee][Nn][Tt][Ss].md
 # Tool output written by clone and large-response tools
 element_clones/
 /exports/
+/saved_sessions/
+/profiles/
+/uploads/
+/clients/
+/seeds/
+/sessions/
+/snapshots/
+/locks/
+/downloads/

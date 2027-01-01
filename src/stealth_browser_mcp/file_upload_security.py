@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from typing import List, Optional, Sequence
 
-from .paths import default_upload_root
+from .paths import default_upload_root, is_network_path
 
 FILE_UPLOAD_ALLOWED_DIRS_ENV = "BROWSER_FILE_UPLOAD_ALLOWED_DIRS"
 
@@ -111,6 +111,8 @@ def validate_upload_paths(paths: Sequence[str]) -> List[str]:
         path = Path(path_value).expanduser()
         if not path.is_absolute():
             raise ValueError(f"Path must be absolute: {path_value}")
+        if is_network_path(path) and not any(_is_relative_to(path, root) for root in allowed_roots):
+            raise ValueError(f"Upload path is outside allowed roots: {path_value}")
 
         try:
             resolved_path = path.resolve(strict=True)

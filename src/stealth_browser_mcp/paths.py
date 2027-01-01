@@ -3,7 +3,7 @@
 import os
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Union
 
 APP_NAME = "stealth-browser-mcp"
 DATA_DIR_ENV = "STEALTH_BROWSER_MCP_DATA_DIR"
@@ -37,7 +37,7 @@ def user_data_dir() -> Path:
         base = Path.home() / "Library" / "Application Support"
     else:
         base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-    return base / APP_NAME
+    return (base / APP_NAME).resolve()
 
 
 def data_dir() -> Path:
@@ -53,7 +53,10 @@ def data_dir() -> Path:
     configured = os.getenv(DATA_DIR_ENV, "").strip()
     if configured:
         return Path(configured).expanduser().resolve()
-    return source_checkout_root() or user_data_dir()
+    root = source_checkout_root()
+    if root is not None:
+        return root.resolve()
+    return user_data_dir().resolve()
 
 
 def clone_output_dir() -> Path:
@@ -61,25 +64,39 @@ def clone_output_dir() -> Path:
     Return the directory for element clone and large response files.
 
     Returns:
-        Path: data_dir() joined with element_clones.
+        Path: session workspace joined with element_clones.
     """
-    return data_dir() / "element_clones"
+    try:
+        from .path_policy import session_workspace_dir
+        base = session_workspace_dir()
+    except Exception:
+        base = data_dir()
+    return base / "element_clones"
 
 
 def default_upload_root() -> Path:
     """
     Return the default directory that file_upload may read from.
 
-    A source checkout keeps the repository root. An installed package uses an
-    uploads folder in the data directory, created on first use, so the default
-    never points at the interpreter's install location.
+    The uploads folder in the data directory is created on first use, so the
+    default never exposes source files or the interpreter's install location.
 
     Returns:
         Path: Existing upload root directory.
     """
-    root = source_checkout_root()
-    if root is not None:
-        return root
     uploads = data_dir() / "uploads"
     uploads.mkdir(parents=True, exist_ok=True)
     return uploads
+
+
+def is_network_path(path: Union[str, Path]) -> bool:
+    """
+    Check for a UNC or device path, which Windows contacts as soon as it is resolved.
+
+    Args:
+        path (Union[str, Path]): Path to check before resolving it.
+
+    Returns:
+        bool: True when the path starts with two slashes.
+    """
+    return str(path).replace("\\", "/").startswith("//")

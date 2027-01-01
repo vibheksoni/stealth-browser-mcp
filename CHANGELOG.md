@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on Keep a Changelog and adheres to Semantic Versioning where practical.
 
 ## [Unreleased]
+
+## [0.4.0] - 2027-01-01
+### Security
+- **HTTP transport** - HTTP always needs a bearer token. On loopback the server writes one to a private file when none is set, and it refuses to listen on other addresses without a configured token. Requests with an unexpected `Host` or `Origin` are rejected, which stops DNS rebinding. The Docker image needs `STEALTH_MCP_TOKEN`.
+- **File paths** - Screenshots, network exports, HAR files, and debug logs are written only to the `exports` folder or `STEALTH_EXPORT_DIRS`, and never replace an existing file. Imports read only from those folders and the upload folders. `file_upload` reads from an `uploads` folder by default instead of the whole repository in a clone.
+- **Browser launch** - `browser_args` accepts only an allowlist of Chrome flags, `user_data_dir` must be inside the `profiles` folder or `STEALTH_MANAGED_PROFILES_ROOT`, and `sandbox=false` is refused unless the platform needs it.
+- **Navigation** - `file:`, `chrome:`, and other local URLs are blocked unless `STEALTH_ALLOW_FILE_URLS=1`. Cloud metadata addresses are always blocked.
+- **Dynamic hooks** - Python hooks are off unless `STEALTH_ALLOW_CODE_HOOKS=1`. `custom_condition` is parsed by a small expression evaluator instead of `eval`.
+- **CDP commands** - `execute_cdp_command` uses a method allowlist unless `STEALTH_ALLOW_RAW_CDP=1`.
+- **Asset fetching** - Element cloning no longer fetches private or local addresses that a page on another origin points to.
+- **Proxy errors** - Passwords with an unencoded `/`, `#`, or `?` no longer appear in proxy error messages.
+
+### Added
+- Accessibility snapshots, a unified `fill` tool, `wait_for`, downloads, dialogs, HAR export, session save and restore, profile seeds, window modes, `attach_browser`, element screenshots, and per-client browser isolation over HTTP. The full surface is 125 tools. Thanks to @arpeake (#41).
+- `--tools core` lists only 33 tools to save context. Every tool is still listed by default.
+- `STEALTH_CDP_TRANSPORT=pipe` controls Chrome without opening a DevTools port on Linux and macOS.
+
+### Fixed
+- A command that timed out before the browser answered no longer leaves the tab unresponsive. Thanks to @arpeake (#41).
+- `navigate` reports the HTTP status of the main page, and actions work inside cross-origin iframes. Thanks to @arpeake (#41).
+
+## [0.3.4]
 ### Added
 - **PyPI package** - `pipx install browserstealthmcp` installs a `stealth-browser-mcp` command, and `uvx browserstealthmcp` runs it without installing. The PyPI name differs because `stealth-browser-mcp` on PyPI belongs to an unrelated project. Installing from the GitHub URL works too. MCP clients can use `"command": "stealth-browser-mcp"` instead of a venv interpreter and script path. `python -m stealth_browser_mcp` works too. The code moved into a real `stealth_browser_mcp` package under `src/`, the JavaScript templates ship as package data, and `pyproject.toml` has a build system and console script. `python src/server.py` still works for existing configs (#38).
 - **`STEALTH_BROWSER_MCP_DATA_DIR`** - Sets where element clones and large responses are written. An installed package defaults to the per-user data directory, and the file upload allowlist defaults to an `uploads` folder inside it. A clone keeps using the repo root for both.
@@ -21,7 +43,6 @@ The format is based on Keep a Changelog and adheres to Semantic Versioning where
 - **Tests** - `tests/test_js_values.py`, `tests/test_element_cloners.py`, and `tests/test_hooks_and_proxy.py` cover result conversion, template escaping, cloner data paths, hook matching, proxy parsing, and debug log export. CI now runs the unit test suite.
 
 ### Fixed
-- **Tab recovery after timeouts** - A command that timed out before the browser answered no longer stops the connection listener, which left the tab unresponsive. Thanks to @arpeake (#41).
 - **macOS disk leak** - Chrome on macOS copied its whole app bundle into a `code_sign_clone` folder at every launch and only removed it on a clean exit, so crashed or killed instances left about 1 to 2 GB behind each time. Chrome now starts with `MacAppCodeSignClone` turned off, merged into a single `--disable-features` switch with nodriver's defaults and any caller features. Verified on a macOS runner with Chrome 155: one leftover clone per killed launch before, none after (#40).
 - **README images on PyPI** - The logo, sponsor banner, demo GIF, and showcase image use absolute GitHub URLs, so they show on the PyPI page instead of breaking. The version badge shows the PyPI release instead of a stale 0.2.5, and file links point at GitHub.
 - **Fresh installs** - `mcp` is pinned to 1.30.0. `mcp` 2.x removed names that fastmcp 2.11.2 imports, so an unpinned install could fail at startup. `py2js` now comes from PyPI (1.2.1, the same code as the old git pin), so installing no longer needs git, and `pydantic` is 2.12.5, which has Python 3.14 wheels.
@@ -55,7 +76,6 @@ The format is based on Keep a Changelog and adheres to Semantic Versioning where
 - `get_instance_state` accepts fractional `devicePixelRatio` values.
 
 ### Changed
-- **Export paths** - `take_screenshot(file_path=...)`, `export_network_data`, `import_network_data`, and `export_debug_logs` only use files inside `BROWSER_EXPORT_ALLOWED_DIRS`, which defaults to an `exports` folder in the data directory. Exports need a matching file extension and never replace an existing file. `export_debug_logs` uses a timestamped name by default.
 - `STEALTH_TESTS.md` now leads with generated benchmark results. The 2026-02-10 manual snapshot is kept below it, and the X.com section no longer implies an Arkose challenge was solved.
 - `add_script_to_evaluate_on_new_document` logic moved into `BrowserManager.add_init_script` so the benchmark tests the same code path, and installed scripts are re-applied to new and replacement tabs.
 - The MCP server instructions no longer claim instances are undetectable and point to the measured results instead.

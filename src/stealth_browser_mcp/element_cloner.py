@@ -8,9 +8,9 @@ from importlib import resources
 from typing import Any, Dict, Optional
 from urllib.parse import urljoin, urlparse
 
-import requests
 
 from .debug_logger import debug_logger
+from .external_fetch import fetch_asset
 from .js_values import evaluate_to_python
 
 JS_DIR = resources.files(__package__) / "js"
@@ -282,16 +282,17 @@ class ElementCloner:
             )
             if fetch_external and "error" not in asset_data:
                 asset_data['external_assets'] = {}
+                page_url = getattr(tab, 'url', '') or ''
                 for bg_img in asset_data.get('background_images', []):
                     url = bg_img.get('url', '') if isinstance(bg_img, dict) else ''
                     if not self._is_http_url(url):
                         continue
                     try:
-                        response = await asyncio.to_thread(requests.get, url, timeout=5)
+                        response = await asyncio.to_thread(fetch_asset, url, page_url, 5)
                         asset_data['external_assets'][url] = {
-                            'content_type': response.headers.get('content-type'),
+                            'content_type': response.content_type,
                             'size': len(response.content),
-                            'status': response.status_code
+                            'status': response.status
                         }
                     except Exception as e:
                         debug_logger.log_warning("element_cloner", "extract_assets", f"Could not fetch asset {url}: {e}")
@@ -336,7 +337,7 @@ class ElementCloner:
                 max_depth=max_depth,
             )
             if follow_imports and max_depth > 0 and "error" not in file_data:
-                await self._fetch_and_analyze_files(file_data)
+                await self._fetch_and_analyze_files(file_data, getattr(tab, 'url', '') or '')
             return file_data
         except Exception as e:
             debug_logger.log_error("element_cloner", "extract_related_files", e)
@@ -355,25 +356,27 @@ class ElementCloner:
         """
         return isinstance(url, str) and urlparse(url).scheme in ("http", "https")
 
-    async def _fetch_text(self, url: str) -> Optional[str]:
+    async def _fetch_text(self, url: str, page_url: str) -> Optional[str]:
         """
         Fetch a text resource without blocking the event loop.
 
         Args:
             url (str): Absolute http or https URL
+            page_url (str): URL of the page that references the resource
 
         Returns:
             Optional[str]: Response body for a 200 response, otherwise None
         """
-        response = await asyncio.to_thread(requests.get, url, timeout=10)
-        return response.text if response.status_code == 200 else None
+        response = await asyncio.to_thread(fetch_asset, url, page_url)
+        return response.text if response.status == 200 else None
 
-    async def _fetch_and_analyze_files(self, file_data: Dict[str, Any]) -> None:
+    async def _fetch_and_analyze_files(self, file_data: Dict[str, Any], page_url: str) -> None:
         """
         Fetch and analyze external CSS/JS files for additional context.
 
         Args:
             file_data (Dict[str, Any]): Data structure containing file info, updated in place
+            page_url (str): URL of the page that references the files
 
         Returns:
             None
@@ -385,7 +388,7 @@ class ElementCloner:
                 continue
             seen.add(href)
             try:
-                content = await self._fetch_text(href)
+                content = await self._fetch_text(href, page_url)
                 if content is None:
                     continue
                 imports = re.findall(r'@import\s+["\']([^"\']+)["\']', content)
@@ -399,7 +402,7 @@ class ElementCloner:
                 continue
             seen.add(src)
             try:
-                content = await self._fetch_text(src)
+                content = await self._fetch_text(src, page_url)
                 if content is None:
                     continue
                 script['detected_frameworks'] = [
