@@ -13,7 +13,7 @@ from nodriver import Tab
 
 from . import cdp_raw
 from .debug_logger import debug_logger
-from .path_policy import read_managed_text, write_private_text
+from .path_policy import JSON_SUFFIXES, read_managed_text, write_export
 from .models import NetworkRequest, NetworkResponse
 
 MAX_REQUESTS_PER_INSTANCE = 1000
@@ -600,7 +600,7 @@ class NetworkInterceptor:
                         "timestamp": resp.timestamp.isoformat(),
                     })
 
-            write_private_text(filepath, json.dumps(data, indent=2))
+            write_export(filepath, json.dumps(data, indent=2).encode("utf-8"), JSON_SUFFIXES)
             return True
 
     async def import_from_json(self, instance_id: str, filepath: str) -> bool:

@@ -23,10 +23,11 @@ from mcp.types import CallToolResult, ImageContent, TextContent
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 
+from tests.strict_mode import setUpModule
 from stealth_browser_mcp import screenshot_clip, screenshot_encoder
-from stealth_browser_mcp.path_policy import SCREENSHOT_SUFFIXES, resolve_export_path, write_private_bytes
+from stealth_browser_mcp.path_policy import SCREENSHOT_SUFFIXES, resolve_export_path, write_export
 from stealth_browser_mcp.screenshot_clip import (
     capture_clip_screenshot,
     compute_clip_from_rect,
@@ -85,7 +86,7 @@ class ScreenshotContentTests(unittest.TestCase):
             screenshot_clip=screenshot_clip,
             SCREENSHOT_SUFFIXES=SCREENSHOT_SUFFIXES,
             resolve_export_path=resolve_export_path,
-            write_private_bytes=write_private_bytes,
+            write_export=write_export,
         )
         exec(compile(ast.Module(body=[function], type_ignores=[]), str(ROOT / "src/stealth_browser_mcp/server.py"), "exec"), namespace)
         return mcp

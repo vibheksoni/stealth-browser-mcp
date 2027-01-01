@@ -58,8 +58,9 @@ def _append_capped(items: List[Dict[str, Any]], entry: Dict[str, Any]) -> None:
 def _current_session_id() -> Optional[str]:
     """Return the calling MCP session id, or None for stdio / no session."""
     try:
+        from .local_access import is_local_caller
         from .mcp_sessions import get_current_mcp_session_id
-        return get_current_mcp_session_id()
+        return None if is_local_caller() else get_current_mcp_session_id()
     except Exception:
         return None
 

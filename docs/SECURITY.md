@@ -1,7 +1,31 @@
 # Security notes
 
+## Local clients and exposed servers
+
+Clients of a server that only this computer can reach, over stdio or HTTP on
+loopback, are local clients. An exposed server listens on another address or
+uses `--allowed-host` or `--allowed-origin`. Requests that came through a
+proxy, and every client when `STEALTH_STRICT=1` is set, get the rules for
+exposed servers.
+
+| Area | Local clients | Exposed servers and strict mode |
+|------|---------------|---------------------------------|
+| Exports | Any local folder | The client's own folder and `STEALTH_EXPORT_DIRS` |
+| Existing files | Images and earlier exports can be replaced, with a backup in `replaced` in the data directory if this server did not write them | Never replaced |
+| `user_data_dir` | New, empty, or existing profile folders, except your everyday browser profile | `STEALTH_MANAGED_PROFILES_ROOT` only |
+| `browser_args` | All flags except those that run programs, write files, or change the debugging connection | Short allowlist |
+| `file:` and `chrome:` | Web pages, PDFs, images, and a few information pages | Blocked |
+| `create_dynamic_hook` | Checked Python without imports or access to internals | Off |
+| `execute_cdp_command` | All `Runtime` and `Page` methods except `setDownloadBehavior` | Method allowlist |
+| Downloads | Your normal downloads folder | The client's own folder |
+| Browsers | Shared by all local clients | Only the client that opened them |
+
+A local client acts as you. A web page that tricks your agent can still make
+it use these tools, so set `STEALTH_STRICT=1` if the agent works on pages you
+do not trust and you do not need the wider rules.
+
 This server is for a single-user host. The intended production mode is
-HTTP on loopback with a bearer token, or stdio on the same machine.
+HTTP on loopback, or stdio on the same machine.
 
 ## Accepted residual: the loopback DevTools port (F9)
 
@@ -32,16 +56,26 @@ DevTools port, and a successful navigation. Verified 2026-11-21.
 
 ## HTTP
 
-HTTP transport always requires a bearer token, binds to loopback by
-default, and rejects unexpected Host and Origin values. Binding
-`--host 0.0.0.0` (or any non-loopback address) without `STEALTH_MCP_TOKEN`
-or `STEALTH_MCP_TOKEN_FILE` set is refused; the server will not
-auto-generate a token for a non-loopback bind. Generated token files are
-deleted when the server shuts down. `GET /healthz` is unauthenticated
-after the Host check.
+HTTP transport binds to loopback by default and rejects unexpected Host
+and Origin values, which keeps websites and DNS rebinding out. On loopback
+no token is needed. `STEALTH_MCP_TOKEN` or `STEALTH_MCP_TOKEN_FILE` is
+required for `--host 0.0.0.0` or any other address, and for `--allowed-host`
+and `--allowed-origin`. The server does not start without it.
 
-Idle MCP sessions are closed after `STEALTH_MCP_SESSION_TTL` seconds of
-no requests (default 600). Set it to 0 to disable that expiry.
+Other programs and other user accounts on the same computer can reach a
+loopback port. Set a token if you share the computer with people you do not
+trust.
+
+Without a token, requests with a proxy header are refused, so a proxy or
+tunnel needs one. `GET /healthz` is unauthenticated after the Host check.
+
+Idle MCP sessions end after `STEALTH_MCP_SESSION_TTL` seconds of
+no requests (default 600). Set it to 0 to disable that expiry. On an exposed
+server their browsers close too. Local browsers stay open until the idle
+timeout, so a client can reconnect.
+
+A token server on another address checks Host and Origin only against the
+lists you give it, because the token already keeps websites out.
 
 ## Do not put a reverse proxy in front of a loopback bind
 
@@ -64,9 +98,9 @@ or `--allowed-host` / `--allowed-origin` is set, except
 a bind-scope flag.
 
 - `STEALTH_ALLOW_CODE_HOOKS=1`: lets `create_dynamic_hook` /
-  `validate_hook_function` compile caller Python on the server. A
-  successful hook runs in the server process. Use
-  `create_simple_dynamic_hook` instead unless you trust every client.
+  `validate_hook_function` run any Python in the server process, without
+  the syntax check described under Hooks. Leave it off unless you trust
+  every client and every page your agent reads.
 - `STEALTH_ALLOW_RAW_CDP=1`: lets `execute_cdp_command` call methods
   outside the allowlist. Navigation URLs still go through the
   file:/chrome: block. `Page.setDownloadBehavior` stays off the
@@ -88,14 +122,14 @@ a bind-scope flag.
   can spawn a seed another session saved.
 - `STEALTH_ALLOW_SEED_PASSWORDS=1`: allows `refresh_seed` to copy saved
   passwords or payment cards. This also requires
-  `STEALTH_ALLOW_SEED_REFRESH=1`. In multi-client HTTP, every session
-  holds the same token, so these flags plus loopback and a non-proxied
+  `STEALTH_ALLOW_SEED_REFRESH=1`. In multi-client HTTP, sessions
+  are not separate users, so these flags plus loopback and a non-proxied
   request are the real owner control, not "owns a browser".
 - `STEALTH_ALLOW_FILE_URLS=1`: allows `navigate` / `new_tab` (and
   allowlisted CDP navigate) to open `file:`, `chrome:`, or `devtools:`
   URLs, which can read host files or browser internals.
 
-Caller file paths stay under the session workspace or the configured
+On an exposed server, caller file paths stay under the session workspace or the configured
 write roots (`exports` and `saved_sessions` in the data directory plus
 `STEALTH_EXPORT_DIRS`). Exports never replace an existing file.
 `BROWSER_FILE_UPLOAD_ALLOWED_DIRS` is read-only and does not widen
@@ -103,8 +137,9 @@ writes.
 
 ## Network access
 
-`navigate`, `new_tab`, and `execute_cdp_command` open only `http`, `https`,
-`data`, `blob`, and blank pages, and refuse cloud metadata addresses.
+`navigate`, `new_tab`, and `execute_cdp_command` open `http`, `https`,
+`data`, `blob`, and blank pages, and the local pages listed above. They refuse
+cloud metadata addresses.
 Localhost and private network pages stay allowed, because testing local
 sites is a normal use. Page scripts and redirects run in the browser, so on
 a cloud host also block metadata and internal networks at the network level.
@@ -114,5 +149,8 @@ public address or on the page's own origin. Redirects are checked too.
 
 ## Hooks
 
-`custom_condition` accepts comparisons and a few string methods. It is
-parsed, never executed as Python.
+Hook functions and `custom_condition` are checked before they run. Imports,
+classes, names that start with two underscores, string formatting methods, and
+attributes outside a fixed list are refused, so hook code works with the
+request and `HookAction` only. Hooks still run in the server process, and the
+check does not limit run time, so a hook with an endless loop can hang it.

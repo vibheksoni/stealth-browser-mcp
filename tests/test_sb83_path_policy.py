@@ -11,6 +11,7 @@ from unittest import mock
 
 from tests.symlink_helper import create_symlink
 
+from tests.strict_mode import setUpModule
 from stealth_browser_mcp.path_policy import (
     PathPolicyError,
     reject_blocked_url,
@@ -104,9 +105,10 @@ class PathConfinementTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(written.stat().st_mode), 0o600)
 
     def test_save_session_rejects_outside_path(self) -> None:
+        outside = Path(self._tmp.name) / "session.json"
         with self.assertRaises(Exception):
-            session_state.write_session_file("/etc/stealth-session-pwn.json", {"cookies": []})
-        self.assertFalse(Path("/etc/stealth-session-pwn.json").exists())
+            session_state.write_session_file(outside, {"cookies": []})
+        self.assertFalse(outside.exists())
 
     def test_save_session_under_data_dir(self) -> None:
         dest = self.root / "saved_sessions" / "mine.json"
@@ -116,9 +118,10 @@ class PathConfinementTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
 
     def test_export_debug_logs_rejects_outside_path(self) -> None:
+        outside = Path(self._tmp.name) / "debug.json"
         with self.assertRaises(PathPolicyError):
-            asyncio.run(export_debug_logs.fn(filename="/etc/stealth-debug-pwn.json"))
-        self.assertFalse(Path("/etc/stealth-debug-pwn.json").exists())
+            asyncio.run(export_debug_logs.fn(filename=str(outside)))
+        self.assertFalse(outside.exists())
 
 
 if __name__ == "__main__":

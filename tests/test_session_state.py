@@ -281,7 +281,7 @@ class TestSessionStateUnit(unittest.TestCase):
     def test_write_session_file_overwrites_with_mode_0600(self) -> None:
         """Verify overwriting an existing file resets its permissions to mode 0600."""
         target_file = self.sessions / "existing.json"
-        target_file.write_text("{}", encoding="utf-8")
+        target_file.write_text('{"cookies": [], "origins": []}', encoding="utf-8")
         if os.name == "posix":
             os.chmod(target_file, 0o644)
 

@@ -7,9 +7,9 @@ Returns a size-capped page summary containing:
   using the existing a11y_snapshot extraction.
 
 Also provides with_page_summary decorator applied centrally to all action tools
-so every action result returns a 'page' summary field. Action tools accept an optional
-keyword-only include_summary parameter (default True); when set to False, the page
-summary computation is skipped and results are returned without the 'page' key.
+so action results can include a 'page' summary field. Action tools accept an optional
+keyword-only include_summary parameter. It is off unless the caller sets it or
+STEALTH_PAGE_SUMMARY=1, and results are then returned unchanged.
 
 ASCII only. No stdout prints in server paths.
 """
@@ -20,8 +20,9 @@ import asyncio
 import functools
 import inspect
 import json
+import os
 import time
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union, get_origin, get_type_hints
 
 try:
     import nodriver as uc
@@ -323,7 +324,7 @@ def with_page_summary(func: Callable) -> Callable:
 
     if not kw_only_seen:
         param_strs.append("*")
-    param_strs.append("include_summary=True")
+    param_strs.append("include_summary=None")
 
     params_code = ", ".join(param_strs)
     args_code = ", ".join(arg_names)
@@ -344,28 +345,11 @@ def with_page_summary(func: Callable) -> Callable:
                 mgr.check_access(instance_id)
 
     async def _post_process(res: Any, call_locals: Dict[str, Any]) -> Any:
-        raw_include_summary = call_locals.get("include_summary", True)
-        if raw_include_summary is False or (
-            isinstance(raw_include_summary, str)
-            and raw_include_summary.strip().lower() in {"false", "0"}
-        ):
-            include_summary = False
-        else:
-            include_summary = True
-
-        if not include_summary:
-            if isinstance(res, dict):
-                return res
-            elif isinstance(res, bool):
-                return {"success": res}
-            else:
-                try:
-                    from fastmcp.tools.tool import ToolResult
-                except Exception:
-                    ToolResult = None
-                if ToolResult is not None and isinstance(res, ToolResult):
-                    return res
-                return {"result": res, "success": bool(res)}
+        requested = call_locals.get("include_summary")
+        if requested is None:
+            requested = os.getenv("STEALTH_PAGE_SUMMARY", "")
+        if str(requested).strip().lower() not in {"1", "true", "yes", "on"}:
+            return res
 
         instance_id = call_locals.get("instance_id") or call_locals.get("instance")
         if not instance_id:
@@ -441,22 +425,30 @@ def with_page_summary(func: Callable) -> Callable:
     wrapper = scope["wrapper"]
     functools.update_wrapper(wrapper, func)
     wrapper.__defaults__ = func.__defaults__
-    wrapper.__kwdefaults__ = {**(func.__kwdefaults__ or {}), "include_summary": True}
+    wrapper.__kwdefaults__ = {**(func.__kwdefaults__ or {}), "include_summary": None}
     wrapper.__annotations__ = dict(getattr(wrapper, "__annotations__", {}))
-    wrapper.__annotations__["return"] = Dict[str, Any]
-    wrapper.__annotations__["include_summary"] = bool
+    try:
+        return_type = get_type_hints(func).get("return", inspect.Parameter.empty)
+    except (NameError, TypeError):
+        return_type = Any
+    if return_type is inspect.Parameter.empty or get_origin(return_type) is dict:
+        return_type = Dict[str, Any]
+    else:
+        return_type = Union[return_type, Dict[str, Any]]
+    wrapper.__annotations__["return"] = return_type
+    wrapper.__annotations__["include_summary"] = Optional[bool]
 
     new_params = list(params)
     new_params.append(
         inspect.Parameter(
             "include_summary",
             inspect.Parameter.KEYWORD_ONLY,
-            default=True,
-            annotation=bool,
+            default=None,
+            annotation=Optional[bool],
         )
     )
     wrapper.__signature__ = sig.replace(
         parameters=new_params,
-        return_annotation=Dict[str, Any],
+        return_annotation=return_type,
     )
     return wrapper

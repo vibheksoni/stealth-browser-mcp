@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 
-from .path_policy import write_private_text
+from .path_policy import HAR_SUFFIXES, write_export
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qsl, urlsplit
 
@@ -411,7 +411,7 @@ def export_to_json(har: Dict[str, Any], filepath: str) -> bool:
         bool: True when the file was written successfully.
     """
     try:
-        write_private_text(filepath, json.dumps(har, indent=2))
+        write_export(filepath, json.dumps(har, indent=2).encode("utf-8"), HAR_SUFFIXES)
         return True
     except OSError:
         return False

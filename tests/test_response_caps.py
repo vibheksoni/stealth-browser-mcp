@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
 import sys
 from typing import Any, Dict
 import unittest
+from unittest import mock
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -243,14 +245,14 @@ class TestIncludeSummaryFastMCP(unittest.TestCase):
             m.tool(wrapped)
 
             async with Client(m) as c:
-                # 1. include_summary=False -> no "page" key, result.data == {"success": True}
+                # 1. include_summary=False -> the tool result is unchanged
                 res_false = await c.call_tool(
                     "click",
                     {"instance_id": "i", "include_summary": False},
                     raise_on_error=False,
                 )
                 self.assertFalse(res_false.is_error)
-                self.assertEqual(res_false.data, {"success": True})
+                self.assertIs(res_false.data, True)
 
                 # 2. include_summary=True -> "page" present
                 res_true = await c.call_tool(
@@ -263,16 +265,17 @@ class TestIncludeSummaryFastMCP(unittest.TestCase):
                 self.assertTrue(res_true.data.get("success"))
                 self.assertIn("page", res_true.data)
 
-                # 3. include_summary omitted -> defaults to True ("page" present)
+                # 3. include_summary omitted -> off unless STEALTH_PAGE_SUMMARY is set
                 res_omitted = await c.call_tool(
                     "click",
                     {"instance_id": "i"},
                     raise_on_error=False,
                 )
                 self.assertFalse(res_omitted.is_error)
-                self.assertIsInstance(res_omitted.data, dict)
-                self.assertTrue(res_omitted.data.get("success"))
-                self.assertIn("page", res_omitted.data)
+                self.assertIs(res_omitted.data, True)
+                with mock.patch.dict(os.environ, {"STEALTH_PAGE_SUMMARY": "1"}):
+                    res_enabled = await c.call_tool("click", {"instance_id": "i"}, raise_on_error=False)
+                self.assertIn("page", res_enabled.data)
 
                 # 4. Check tool input schema
                 tools = {t.name: t for t in await c.list_tools()}
@@ -281,7 +284,7 @@ class TestIncludeSummaryFastMCP(unittest.TestCase):
                 schema = tool.inputSchema
                 props = schema.get("properties", {})
                 self.assertIn("include_summary", props)
-                self.assertEqual(props["include_summary"].get("type"), "boolean")
+                self.assertIn({"type": "boolean"}, props["include_summary"]["anyOf"])
                 required = schema.get("required", [])
                 self.assertNotIn("include_summary", required)
 

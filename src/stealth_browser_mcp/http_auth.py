@@ -7,8 +7,8 @@ middleware.
 
 Security requirements (SB-79 / review F1, F6, F11, F13, F15):
 - The token is NEVER logged, echoed, or committed.
-- HTTP transport always requires a token. If none is configured, one is
-  written to a 0600 file and only the path is printed to stderr.
+- A token is required unless the server listens on loopback with no extra
+  allowed hosts or origins. Without a token, proxied requests are refused.
 - If STEALTH_MCP_TOKEN_FILE is set but missing, empty, unreadable, a
   symlink not owned by the current user, or group/other-readable, startup
   exits with an error (fail closed).
@@ -28,10 +28,7 @@ import hmac
 import ipaddress
 import socket
 import os
-import secrets
 import stat
-import sys
-import tempfile
 from pathlib import Path
 from typing import Any, Iterable, List, Optional, Sequence, Tuple
 from contextvars import ContextVar
@@ -48,7 +45,6 @@ HTTP_CONTROL_SCOPE = "browser:control"
 
 
 _REQUEST_FORWARDED: ContextVar[bool] = ContextVar("_REQUEST_FORWARDED", default=False)
-_GENERATED_TOKEN_FILES: List[Path] = []
 
 class TokenConfigError(ValueError):
     """Raised when a configured token file cannot be used safely."""
@@ -129,63 +125,6 @@ def _read_token_file(path: Path) -> str:
     return content
 
 
-def _token_directory() -> Path:
-    runtime = os.getenv("XDG_RUNTIME_DIR", "").strip()
-    if runtime:
-        path = Path(runtime)
-        if path.is_dir() and os.access(path, os.W_OK):
-            return path
-    return Path(tempfile.gettempdir())
-
-
-def write_generated_token_file(directory: Optional[Path] = None) -> Tuple[str, Path]:
-    """Write a new 0600 token file and return (token, path). Never logs the value."""
-    directory = Path(directory) if directory is not None else _token_directory()
-    directory.mkdir(parents=True, exist_ok=True)
-    fd, raw_path = tempfile.mkstemp(prefix="stealth-mcp-token-", dir=str(directory), text=True)
-    path = Path(raw_path)
-    token = secrets.token_urlsafe(32)
-    try:
-        if hasattr(os, "fchmod"):
-            os.fchmod(fd, 0o600)
-        else:
-            os.chmod(path, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(token + "\n")
-    except Exception:
-        try:
-            os.close(fd)
-        except OSError:
-            pass
-        try:
-            path.unlink()
-        except OSError:
-            pass
-        raise
-    _GENERATED_TOKEN_FILES.append(path)
-    return token, path
-
-
-def announce_token_path(path: Path) -> None:
-    """Print only the token file path to stderr (never the value)."""
-    sys.stderr.write(
-        "Stealth Browser MCP HTTP token written to {} (mode 0600). "
-        "Pass Authorization: Bearer with the file contents. "
-        "The token value is not printed.\n".format(path)
-    )
-    sys.stderr.flush()
-
-
-def cleanup_generated_token_files() -> None:
-    """Unlink token files this process generated (not operator-supplied files)."""
-    while _GENERATED_TOKEN_FILES:
-        path = _GENERATED_TOKEN_FILES.pop()
-        try:
-            path.unlink()
-        except OSError:
-            pass
-
-
 _PROXY_HEADER_NAMES = frozenset({
     "x-forwarded-for",
     "forwarded",
@@ -247,22 +186,6 @@ def request_appears_proxied() -> bool:
     except Exception:
         pass
     return bool(_REQUEST_FORWARDED.get())
-
-
-def ensure_http_token(announce: bool = True) -> str:
-    """Return a token for HTTP, generating a 0600 file if none is configured.
-
-    Raises:
-        TokenConfigError: If a configured token file cannot be used.
-    """
-    existing = get_mcp_token()
-    if existing:
-        return existing
-    token, path = write_generated_token_file()
-    os.environ[STEALTH_MCP_TOKEN_FILE_ENV] = str(path)
-    if announce:
-        announce_token_path(path)
-    return token
 
 
 def verify_token(provided_token: Optional[str], expected_token: Optional[str]) -> bool:
@@ -420,28 +343,34 @@ def canonical_connect_host(host: Optional[str]) -> str:
     return str(host).strip().lower()
 
 
-def validate_bind(host: str, token: Optional[str] = None) -> None:
-    """Validate HTTP bind host and token. HTTP always requires a token.
+def validate_bind(
+    host: str,
+    token: Optional[str] = None,
+    allowed_hosts: Sequence[str] = (),
+    allowed_origins: Sequence[str] = (),
+) -> None:
+    """Require a token when anyone outside this machine could reach the server.
 
     Args:
         host (str): Host address to bind to.
         token (Optional[str]): Configured bearer token.
+        allowed_hosts (Sequence[str]): Extra accepted Host values.
+        allowed_origins (Sequence[str]): Accepted Origin values.
 
     Raises:
-        ValueError: When no token is configured, or when binding to a
-            non-loopback host without a token (defensive; HTTP startup
-            generates a token before calling this).
+        ValueError: When no token is configured and the host is not loopback,
+            or extra hosts or origins are accepted.
     """
-    effective_token = token if token is not None else get_mcp_token()
-    if not effective_token:
-        raise ValueError(
-            "HTTP transport requires an authentication token. "
-            "Set STEALTH_MCP_TOKEN or STEALTH_MCP_TOKEN_FILE, or let the server "
-            "generate a 0600 token file."
-        )
-    if not is_loopback_host(host) and not effective_token:
+    if token or get_mcp_token():
+        return
+    if not is_loopback_host(host):
         raise ValueError(
             f"Refusing to bind HTTP transport on non-loopback host '{host}' without an authentication token. "
+            "Set STEALTH_MCP_TOKEN or STEALTH_MCP_TOKEN_FILE."
+        )
+    if allowed_hosts or allowed_origins:
+        raise ValueError(
+            "--allowed-host and --allowed-origin need an authentication token. "
             "Set STEALTH_MCP_TOKEN or STEALTH_MCP_TOKEN_FILE."
         )
 
@@ -516,8 +445,6 @@ class BearerAuthMiddleware:
             else get_mcp_token()
         )
         if not expected:
-            # HTTP always requires a token (SB-79). Fail closed if startup
-            # somehow left us without one.
             await self._send_401(send, "Authentication required")
             return
 
@@ -689,6 +616,9 @@ class HostOriginMiddleware:
     rejected unless --allowed-origin / STEALTH_MCP_ALLOWED_ORIGINS lists it.
     Requests with no Origin (typical agent HTTP clients) pass the Origin check.
     GET /healthz is served here after the Host check and does not require a token.
+    With refuse_proxied, requests that came through a proxy or tunnel are rejected.
+    With only_listed, a check runs only when its allowlist is set. That is for
+    servers on other addresses, where the bearer token keeps websites out.
     """
 
     def __init__(
@@ -696,8 +626,13 @@ class HostOriginMiddleware:
         app: Any,
         allowed_hosts: Optional[Sequence[str]] = None,
         allowed_origins: Optional[Sequence[str]] = None,
+        refuse_proxied: bool = False,
+        only_listed: bool = False,
     ):
         self.app = app
+        self.check_host = bool(allowed_hosts) or not only_listed
+        self.check_origin = bool(allowed_origins) or not only_listed
+        self.refuse_proxied = refuse_proxied
         self.allowed_hosts = list(allowed_hosts or ())
         self.allowed_origins = list(allowed_origins or ())
 
@@ -726,12 +661,12 @@ class HostOriginMiddleware:
             host = host_raw.decode("ascii", "replace") if host_raw else ""
         except Exception:
             host = ""
-        if not host_header_allowed(host, self.allowed_hosts):
+        if self.check_host and not host_header_allowed(host, self.allowed_hosts):
             await _send_status(send, 403, b'{"error":"Forbidden","message":"Invalid Host or Origin"}')
             return
 
         origin_raw = header_map.get(b"origin")
-        if origin_raw is not None:
+        if self.check_origin and origin_raw is not None:
             try:
                 origin = origin_raw.decode("utf-8")
             except UnicodeDecodeError:
@@ -743,6 +678,12 @@ class HostOriginMiddleware:
         path = scope.get("path") or ""
         if path in HEALTHZ_PATHS and (scope.get("method") or "GET").upper() == "GET":
             await _send_status(send, 200, b'{"ok":true}')
+            return
+
+        if self.refuse_proxied and _REQUEST_FORWARDED.get():
+            await _send_status(
+                send, 403, b'{"error":"Forbidden","message":"Set STEALTH_MCP_TOKEN to use a proxy or tunnel"}'
+            )
             return
 
         await self.app(scope, receive, send)

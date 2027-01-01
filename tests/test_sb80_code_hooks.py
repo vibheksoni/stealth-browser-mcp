@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from tests.strict_mode import setUpModule
 from stealth_browser_mcp.dynamic_hook_ai_interface import DynamicHookAIInterface
 from stealth_browser_mcp.hook_policy import (
     code_hooks_disabled_result,

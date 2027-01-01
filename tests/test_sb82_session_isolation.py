@@ -7,6 +7,7 @@ from unittest import mock
 
 from fastmcp.exceptions import ToolError
 
+from tests.strict_mode import setUpModule
 from stealth_browser_mcp import mcp_sessions, server
 from stealth_browser_mcp.dynamic_hook_ai_interface import DynamicHookAIInterface
 from stealth_browser_mcp.dynamic_hook_system import dynamic_hook_system

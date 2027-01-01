@@ -6,6 +6,24 @@ The format is based on Keep a Changelog and adheres to Semantic Versioning where
 
 ## [Unreleased]
 
+## [0.4.1] - 2027-01-01
+0.4.0 applied rules meant for shared servers to everyone and broke workflows that worked in 0.3.4. Servers that only your own computer can reach work like before again. Servers that other machines can reach keep the 0.4.0 rules, and `STEALTH_STRICT=1` applies them everywhere.
+
+### Fixed
+- **Exports** - Screenshots, network exports, HAR files, and debug logs can be saved to any local folder and can reuse a file name. A replaced image or export that the server did not write is backed up first. Other files are never replaced.
+- **Hooks** - `create_dynamic_hook` and `validate_hook_function` work without a flag. Code that tries to import modules or reach Python internals is refused.
+- **Browser launch** - `user_data_dir` can be any profile folder except your everyday browser profile. Chrome flags and `sandbox=false` work, except flags that run programs, write files, or change the debugging connection.
+- **Navigation** - Local web pages, PDFs, and images open, and so do pages such as `chrome://version`.
+- **Action results** - `click_element`, `type_text`, and similar tools return `true` again. Set `include_summary=true` or `STEALTH_PAGE_SUMMARY=1` to get the page summary.
+- **Windows** - Browsers open in a visible window by default again. Use `window="offscreen"` or `STEALTH_WINDOW_MODE` to change it.
+- **Downloads** - Files go to your normal downloads folder.
+- **HTTP clients** - Local clients share browsers, and a browser stays open when a client reconnects. A server with a token on another address accepts any host name unless `--allowed-host` is set.
+- **CDP commands** - All `Runtime` and `Page` methods work, except `setDownloadBehavior`.
+- **Uploads** - A clone allows files from the repository again.
+
+### Changed
+- **HTTP on your own machine** - No token is needed when the server listens on loopback, which is the default. Host and Origin checks still keep websites out, and a token you set is still enforced. Any other address, `--allowed-host`, and `--allowed-origin` need a token, and requests through a proxy are refused without one. The generated token file is gone.
+
 ## [0.4.0] - 2027-01-01
 ### Security
 - **HTTP transport** - HTTP always needs a bearer token. On loopback the server writes one to a private file when none is set, and it refuses to listen on other addresses without a configured token. Requests with an unexpected `Host` or `Origin` are rejected, which stops DNS rebinding. The Docker image needs `STEALTH_MCP_TOKEN`.

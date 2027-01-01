@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from .http_auth import is_loopback_host
+from .local_access import is_local_caller
 from .path_policy import PathPolicyError, reject_blocked_url
 from .paths import data_dir
 
@@ -62,6 +63,7 @@ ALLOWED_CDP_METHODS = frozenset({
     "page.create_isolated_world",
 })
 
+LOCAL_CDP_DOMAINS = ("runtime.", "page.")
 NAVIGATE_METHODS = frozenset({"page.navigate"})
 DOWNLOAD_METHODS = frozenset({
     "page.set_download_behavior",
@@ -204,7 +206,9 @@ def prepare_cdp_command(command: str, params: Optional[Dict[str, Any]] = None) -
     """Return sanitized params, or raise CdpPolicyError / PathPolicyError."""
     prepared = dict(params or {})
     key = canonicalize_cdp_command(command)
-    allowed = key in ALLOWED_CDP_METHODS
+    allowed = key in ALLOWED_CDP_METHODS or (
+        key.startswith(LOCAL_CDP_DOMAINS) and key not in DOWNLOAD_METHODS and is_local_caller()
+    )
     if not allowed and not raw_cdp_available():
         raise CdpPolicyError(
             "CDP method '{}' is not on the allowlist. Set STEALTH_ALLOW_RAW_CDP=1 "

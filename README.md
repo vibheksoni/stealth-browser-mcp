@@ -230,40 +230,36 @@ fastmcp install cursor src/server.py --with-requirements requirements.txt
 
 </details>
 
-### 3. HTTP on loopback (token required)
+### 3. HTTP on your own machine
 
-HTTP is the multi-client transport. It always requires a bearer token and binds to `127.0.0.1` by default. Do not put a reverse proxy in front of a loopback bind, and do not bind off loopback unless you understand [docs/SECURITY.md](https://github.com/vibheksoni/stealth-browser-mcp/blob/master/docs/SECURITY.md).
-
-Write a token file yourself (mode 0600). The commands below print only the path, never the token:
+HTTP lets several clients share one server. It listens on `127.0.0.1`, which only your own machine can reach, so it needs no token:
 
 ```bash
-mkdir -p ~/.config/stealth-browser-mcp
-python3 -c 'import os, secrets; p=os.path.expanduser("~/.config/stealth-browser-mcp/token"); open(p,"w").write(secrets.token_urlsafe(32)+"\n"); os.chmod(p,0o600); print(p)'
+stealth-browser-mcp --transport http --port 8000
 ```
 
-Start the server:
-
-```bash
-export STEALTH_MCP_TOKEN_FILE="$HOME/.config/stealth-browser-mcp/token"
-stealth-browser-mcp --transport http --host 127.0.0.1 --port 8000
-```
-
-From a clone, use `PYTHONPATH=src python -m stealth_browser_mcp --transport http --host 127.0.0.1 --port 8000` instead of the `stealth-browser-mcp` command.
-
-Call it with a Bearer token (read the file in your client; do not paste the value into a shell history or a ticket):
+From a clone, use `PYTHONPATH=src python -m stealth_browser_mcp --transport http --port 8000` instead.
 
 ```python
-from pathlib import Path
+from fastmcp import Client
+
+client = Client("http://127.0.0.1:8000/mcp/")
+```
+
+Websites you visit can't call the server, because requests with an unexpected `Host` or `Origin` are refused.
+
+**When you need a token.** Set `STEALTH_MCP_TOKEN` (or `STEALTH_MCP_TOKEN_FILE`) if you listen on another address such as `0.0.0.0`, use `--allowed-host` or `--allowed-origin`, put a proxy or tunnel in front, or share the computer with people you don't trust. The server does not start on another address without one. Clients then send `Authorization: Bearer <token>`:
+
+```python
 from fastmcp import Client
 from fastmcp.client.auth import BearerAuth
 
-token = Path.home().joinpath(".config/stealth-browser-mcp/token").read_text().strip()
-client = Client("http://127.0.0.1:8000/mcp/", auth=BearerAuth(token))
+client = Client("http://127.0.0.1:8000/mcp/", auth=BearerAuth("your-token"))
 ```
 
-`GET /healthz` is unauthenticated after the Host check and returns `{"ok":true}`.
+Read [docs/SECURITY.md](https://github.com/vibheksoni/stealth-browser-mcp/blob/master/docs/SECURITY.md) before you open the server to other machines.
 
-If no token is configured on a loopback bind, the server writes a 0600 file and prints only that path to stderr. A non-loopback bind will not auto-generate a token.
+`GET /healthz` is unauthenticated after the Host check and returns `{"ok":true}`.
 
 ### 4. Test it
 
@@ -285,7 +281,7 @@ Use the skill when an LLM struggles to choose the right MCP tool or forgets to v
 
 Stealth Browser MCP provides built-in agent instructions at connect, an input playbook resource, and an interactive prompt to guide AI agents on reliable form input and verification:
 
-- **Instructions at connect**: Delivered during client initialization, summarizing background offscreen execution (`window="offscreen"`), focus guarantees ([docs/WINDOW_MODES.md](https://github.com/vibheksoni/stealth-browser-mcp/blob/master/docs/WINDOW_MODES.md)), enterprise managed profiles ([docs/MANAGED_PROFILES.md](https://github.com/vibheksoni/stealth-browser-mcp/blob/master/docs/MANAGED_PROFILES.md)), input primitives, verification rules, and tool surface categories.
+- **Instructions at connect**: Delivered during client initialization, summarizing window modes (`window="offscreen"` for background work), focus guarantees ([docs/WINDOW_MODES.md](https://github.com/vibheksoni/stealth-browser-mcp/blob/master/docs/WINDOW_MODES.md)), enterprise managed profiles ([docs/MANAGED_PROFILES.md](https://github.com/vibheksoni/stealth-browser-mcp/blob/master/docs/MANAGED_PROFILES.md)), input primitives, verification rules, and tool surface categories.
 - **Input playbook resource (`stealth://guide/input`)**: A comprehensive Markdown resource documenting exact recipes for single-line text, multiline textareas, contenteditable rich text, numeric validation, native and custom dropdowns, tag chips, and file uploads.
 - **Interactive recipe prompt (`how_to_input`)**: An MCP prompt that returns recommended tool calls, argument examples, verification methods, and pitfalls for a specific `field_type` (e.g. `text`, `textarea`, `rich_text`, `number`, `select`, `dropdown`, `chips`, `file`), or the full summary when omitted.
 
@@ -295,7 +291,7 @@ Stealth Browser MCP provides built-in agent instructions at connect, an input pl
 
 This server exposes powerful local browser-control primitives: CDP execution, page JavaScript execution, cookie/storage access, network interception, dynamic hooks, header mutation, navigation, and file uploads from allowlisted local paths.
 
-Treat the MCP client or agent as the security principal. The recommended deployment is local `stdio` transport with a trusted desktop MCP client. HTTP transport always requires a bearer token, binds to loopback by default, and rejects unexpected Host and Origin values. Do not bind HTTP off loopback. See [docs/SECURITY.md](https://github.com/vibheksoni/stealth-browser-mcp/blob/master/docs/SECURITY.md).
+Treat the MCP client or agent as the security principal. The recommended deployment is local `stdio` transport with a trusted desktop MCP client. HTTP transport binds to loopback by default and rejects unexpected Host and Origin values. Any other address needs a bearer token. See [docs/SECURITY.md](https://github.com/vibheksoni/stealth-browser-mcp/blob/master/docs/SECURITY.md).
 
 ---
 
@@ -369,7 +365,7 @@ These are environment variables for the MCP server process. Set them in your she
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
-| `STEALTH_MCP_TOKEN` | unset | Bearer token for HTTP transport. HTTP always requires a token; clients must send `Authorization: Bearer <token>`. If no token is configured, the server writes one to a 0600 file and prints only the path (never the value) to stderr. |
+| `STEALTH_MCP_TOKEN` | unset | Bearer token for HTTP transport. Not needed on loopback. Required for any other address and with `--allowed-host` or `--allowed-origin`. Clients send `Authorization: Bearer <token>`. |
 | `STEALTH_MCP_TOKEN_FILE` | unset | Path to a 0600 token file. If this variable is set and the file is missing, empty, unreadable, group/world-readable, or a symlink not owned by the current user, the server exits. |
 | `STEALTH_MCP_ALLOWED_HOSTS` | loopback only | Extra `Host` values accepted by HTTP (comma-separated). Also `--allowed-host`. |
 | `STEALTH_MCP_ALLOWED_ORIGINS` | empty | `Origin` values accepted by HTTP (comma-separated). Default: any `Origin` is rejected. Also `--allowed-origin`. |
@@ -380,27 +376,28 @@ These are environment variables for the MCP server process. Set them in your she
 | `BROWSER_TAB_RECYCLE_NAVIGATIONS` | `0` | Replace the main tab with a fresh one after this many navigations. `0` keeps the same tab, which preserves history and session storage. |
 | `BROWSER_ORPHAN_PROFILE_MAX_AGE` | `21600` | Startup cleanup threshold in seconds for stale `uc_*` temp profiles. Set `0` to disable this startup sweep. |
 | `STEALTH_BROWSER_EXECUTABLE` | auto-detect | Path to the Chrome, Chromium, or Edge executable to launch instead of the auto-detected one. |
-| `BROWSER_FILE_UPLOAD_ALLOWED_DIRS` | `uploads` in the data dir | Directories that `file_upload()` may read from. Separate multiple roots with `;` on Windows or `:` on macOS/Linux. |
+| `BROWSER_FILE_UPLOAD_ALLOWED_DIRS` | repo root, or `uploads` in the data dir | Directories that `file_upload()` may read from. Separate multiple roots with `;` on Windows or `:` on macOS/Linux. |
 | `STEALTH_BROWSER_MCP_DATA_DIR` | repo root or user data dir | Where element clones and large responses are written. Defaults to the repo root for a clone, and for an installed package to `%LOCALAPPDATA%\stealth-browser-mcp` on Windows, `~/Library/Application Support/stealth-browser-mcp` on macOS, or `$XDG_DATA_HOME/stealth-browser-mcp` (`~/.local/share/stealth-browser-mcp`) on Linux. |
 | `STEALTH_BROWSER_DEBUG` | `0` | Enable verbose debug logging to `stderr` when set to `1`. |
 | `DEBUG` | `0` | Legacy alias for `STEALTH_BROWSER_DEBUG`. |
 | `XPOOL_SAFE_MODE` | `0` | Disable the `cdp-functions` section at startup. |
 | `PORT` | `8000` | Default HTTP port when `--port` is not provided. |
-| `STEALTH_ALLOW_CODE_HOOKS` | unset | Allow `create_dynamic_hook` / `validate_hook_function` to compile caller Python on the server. Off by default. The server refuses to start if this is set and HTTP is bound off loopback. Use `create_simple_dynamic_hook` instead. |
-| `STEALTH_MANAGED_PROFILES_ROOT` | `profiles` in the data dir | Directory that `spawn_browser(user_data_dir=...)` must stay under. Paths outside this root, including symlink escapes, are rejected. Also used as the default when a relative `user_data_dir` is given. |
-| `STEALTH_ALLOW_FILE_URLS` | unset | Allow `navigate` / `new_tab` to open `file:`, `chrome:`, `devtools:`, and other local URLs. Off by default because those schemes can read host files or browser internals. Cloud metadata addresses are always blocked. |
-| `STEALTH_ALLOW_RAW_CDP` | unset | Allow `execute_cdp_command` to call methods outside the allowlist. Off by default. Navigation URLs still go through the file:/chrome: block. `setDownloadBehavior` still requires a `download_path` under the caller's session workspace (or `data_dir()` in stdio). The server refuses to start if this is set and HTTP is bound off loopback. |
+| `STEALTH_STRICT` | unset | Set to `1` to apply the rules for exposed servers to local clients too. See [docs/SECURITY.md](https://github.com/vibheksoni/stealth-browser-mcp/blob/master/docs/SECURITY.md). |
+| `STEALTH_PAGE_SUMMARY` | unset | Set to `1` to add a `page` summary to the result of actions such as `click_element`. A single call can ask for it with `include_summary=true`. |
+| `STEALTH_ALLOW_CODE_HOOKS` | unset | Run hooks as unrestricted Python. Without it, `create_dynamic_hook` accepts functions that only use the request, `HookAction`, and basic Python, with no imports or access to internals. The server refuses to start if this is set and other machines can reach it. |
+| `STEALTH_MANAGED_PROFILES_ROOT` | `profiles` in the data dir | Folder where every `spawn_browser(user_data_dir=...)` is accepted. Local clients can also use any other folder that is new, empty, or already a browser profile, except your everyday browser profile. Exposed servers and strict mode accept only this folder. |
+| `STEALTH_ALLOW_FILE_URLS` | unset | Open any `file:`, `chrome:`, or `devtools:` URL. Without it, local clients can open local web pages, PDFs, and images, and pages such as `chrome://version`. Cloud metadata addresses are always blocked. |
+| `STEALTH_ALLOW_RAW_CDP` | unset | Let `execute_cdp_command` call every CDP method. Without it, local clients can use all `Runtime` and `Page` methods except `setDownloadBehavior`, plus a short list from other domains. Navigation URLs are always checked. The server refuses to start if this is set and other machines can reach it. |
 | `STEALTH_ALLOW_ATTACH` | unset | Allow `attach_browser` in HTTP mode. Off by default. When on, attach is limited to a Chrome this server spawned for the calling session, or to an external browser this server does not already own. stdio mode does not need this flag. |
 | `STEALTH_ALLOW_REMOTE_ATTACH` | unset | Allow `attach_browser` to a non-loopback host. Off by default. Ignored when HTTP is bound off loopback. In HTTP mode, `STEALTH_ALLOW_ATTACH=1` is also required. |
-| `STEALTH_EXPORT_DIRS` | unset | Extra directories that screenshots, network exports, HAR files, and debug logs may be written to. Without it they stay in the `exports` folder of the data directory, and existing files are never replaced. `BROWSER_FILE_UPLOAD_ALLOWED_DIRS` is read-only and does not widen writes. |
-| `STEALTH_MCP_SESSION_TTL` | `600` | Seconds of HTTP inactivity before a session's browsers are closed. `0` disables this expiry. |
+| `STEALTH_EXPORT_DIRS` | unset | Extra folders for exports on an exposed server or in strict mode, and network shares for local clients. Local clients can already save to any local folder. |
+| `STEALTH_MCP_SESSION_TTL` | `600` | Seconds of HTTP inactivity before a client session ends. On an exposed server or in strict mode its browsers close too. `0` disables this expiry. |
 | `STEALTH_ALLOW_SEED_REFRESH` | unset | Allow `refresh_seed` to copy logged-in sessions from a real browser profile or `source_dir`, over stdio and HTTP. Off by default. Refused off loopback and behind a proxy. `source_dir` must stay under a known browser profile root. |
 | `STEALTH_ALLOW_SEED_PASSWORDS` | unset | Allow `refresh_seed(include_passwords=true)` or `include_cards=true`. Off by default. Also requires `STEALTH_ALLOW_SEED_REFRESH=1`. Refused off loopback and behind a proxy. |
 
 **PowerShell example:**
 
 ```powershell
-$env:STEALTH_MCP_TOKEN='replace-with-a-long-random-token'
 $env:BROWSER_IDLE_TIMEOUT='900'
 $env:BROWSER_IDLE_REAPER_INTERVAL='30'
 $env:BROWSER_ORPHAN_PROFILE_MAX_AGE='43200'
@@ -417,7 +414,6 @@ python src/server.py
       "command": "C:\\path\\to\\stealth-browser-mcp\\venv\\Scripts\\python.exe",
       "args": ["C:\\path\\to\\stealth-browser-mcp\\src\\server.py"],
       "env": {
-        "STEALTH_MCP_TOKEN": "replace-with-a-long-random-token",
         "BROWSER_IDLE_TIMEOUT": "900",
         "BROWSER_FILE_UPLOAD_ALLOWED_DIRS": "C:\\Users\\me\\uploads;C:\\Users\\me\\Documents"
       }
@@ -427,18 +423,6 @@ python src/server.py
 ```
 
 HTTP binds to `127.0.0.1` by default. Requests whose `Host` is not loopback are rejected unless listed in `--allowed-host`. Requests that include an `Origin` header are rejected unless listed in `--allowed-origin` (agent clients typically send no `Origin`). `GET /healthz` is unauthenticated after the Host check.
-
-**HTTP client example:**
-
-```python
-from fastmcp import Client
-from fastmcp.client.auth import BearerAuth
-
-client = Client(
-    "http://127.0.0.1:8000/mcp/",
-    auth=BearerAuth("replace-with-a-long-random-token"),
-)
-```
 
 **Per-instance idle override:**
 

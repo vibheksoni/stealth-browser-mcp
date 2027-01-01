@@ -22,6 +22,7 @@ from typing import Any, Dict, Generator, List, Optional
 from starlette.types import Message, Receive, Scope, Send
 
 from .errors import instance_not_found_error
+from .local_access import is_local_caller
 
 _current_mcp_session_id: ContextVar[Optional[str]] = ContextVar(
     "current_mcp_session_id",
@@ -92,8 +93,10 @@ def get_http_session_id() -> Optional[str]:
     server and its files must stay reachable after a restart.
 
     Returns:
-        Optional[str]: Session id, or None for stdio and direct callers.
+        Optional[str]: Session id, or None for local callers, which share one workspace.
     """
+    if is_local_caller():
+        return None
     sid = _current_mcp_session_id.get()
     if sid:
         return sid
@@ -165,7 +168,10 @@ class MCPSessionManager:
         ]
         closed: List[str] = []
         for sid in expired:
-            await self.close_session(sid)
+            if is_local_caller():
+                self.release_session(sid)
+            else:
+                await self.close_session(sid)
             self._last_seen.pop(sid, None)
             closed.append(sid)
         return closed
@@ -209,8 +215,11 @@ class MCPSessionManager:
     ) -> bool:
         """Check whether the given MCP session is authorized to access an instance.
 
-        An instance owned by another MCP session cannot be accessed.
+        Local callers share their browsers. On an exposed server an instance owned
+        by another MCP session cannot be accessed.
         """
+        if is_local_caller():
+            return True
         owner = self._instance_to_session.get(instance_id)
         if mcp_session_id is None:
             # Local/direct caller without session context (stdio)
@@ -290,6 +299,23 @@ class MCPSessionManager:
         options = BrowserOptions(seed=effective_seed, **spawn_kwargs)
         instance = await self._browser_manager.spawn_browser(options)
         return instance.instance_id
+
+    def release_session(self, mcp_session_id: str) -> None:
+        """
+        Forget a client session and leave its browsers open.
+
+        Args:
+            mcp_session_id (str): MCP client session ID.
+        """
+        try:
+            from . import tool_surface
+            tool_surface.clean_session(mcp_session_id)
+        except Exception:
+            pass
+        self._last_seen.pop(mcp_session_id, None)
+        self._session_to_instance.pop(mcp_session_id, None)
+        for instance_id in self.list_instance_ids_for_session(mcp_session_id):
+            self._instance_to_session.pop(instance_id, None)
 
     async def close_session(self, mcp_session_id: str) -> bool:
         """Close every browser instance belonging to an MCP client session."""
@@ -375,4 +401,9 @@ class SessionLifecycleMiddleware:
                     # Close browsers only on DELETE (client drop of the MCP
                     # session). A GET SSE stream disconnect must not close
                     # the session's browsers; expiry and DELETE handle that.
-                    await self.session_manager.close_session(session_id)
+                    # Local browsers stay open for the next client and close
+                    # through the idle timeout.
+                    if is_local_caller():
+                        self.session_manager.release_session(session_id)
+                    else:
+                        await self.session_manager.close_session(session_id)

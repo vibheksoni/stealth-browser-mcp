@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.strict_mode import setUpModule
 from stealth_browser_mcp.file_based_element_cloner import FileBasedElementCloner
 from stealth_browser_mcp.mcp_sessions import set_current_mcp_session_id
 from stealth_browser_mcp.path_policy import (

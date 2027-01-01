@@ -1,7 +1,9 @@
 import asyncio
+import os
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -34,7 +36,11 @@ class DynamicHookTests(unittest.TestCase):
         self.assertFalse(hook.matches(make_request(method="GET")))
 
     def test_hook_code_cannot_reach_os_through_fnmatch(self):
-        hook = DynamicHook("1", "h", {}, "def process_request(request):\n    return fnmatch.os\n")
+        code = "def process_request(request):\n    return fnmatch.os\n"
+        with self.assertRaises(ValueError):
+            DynamicHook("1", "h", {}, code)
+        with mock.patch.dict(os.environ, {"STEALTH_ALLOW_CODE_HOOKS": "1"}):
+            hook = DynamicHook("1", "h", {}, code)
         with self.assertRaises(AttributeError):
             hook._compiled_function({})
 

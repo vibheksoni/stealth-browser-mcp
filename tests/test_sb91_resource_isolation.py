@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 from unittest import mock
 
+from tests.strict_mode import setUpModule
 from stealth_browser_mcp import mcp_sessions, server
 from stealth_browser_mcp.mcp_sessions import MCPSessionManager, set_current_mcp_session_id
 from stealth_browser_mcp.models import NetworkRequest

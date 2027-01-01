@@ -7,6 +7,7 @@ import json
 import mimetypes
 import os
 from pathlib import Path
+import sys
 import tempfile
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
@@ -17,6 +18,7 @@ from nodriver import Tab
 from . import input_actions, paths
 from .debug_logger import debug_logger
 from .file_upload_security import _is_relative_to, get_allowed_upload_roots
+from .local_access import is_local_caller
 
 DEFAULT_DOWNLOAD_TIMEOUT = 30.0
 DOWNLOAD_POLL_INTERVAL = 0.05
@@ -74,12 +76,49 @@ def ensure_download_directory(dir_path: Union[str, Path]) -> Path:
         Path: Resolved directory path.
     """
     p = Path(dir_path).resolve()
+    if p.is_dir():
+        return p
     p.mkdir(parents=True, exist_ok=True)
     try:
         os.chmod(p, 0o700)
     except OSError:
         pass
     return p
+
+
+def get_user_download_dir(user_data_dir: Optional[Union[str, Path]] = None) -> Optional[Path]:
+    """
+    Return the folder Chrome saves downloads to by default.
+
+    Args:
+        user_data_dir (Optional[Union[str, Path]]): Browser profile, whose own setting comes first.
+
+    Returns:
+        Optional[Path]: Existing folder, or None for remote callers and when there is none.
+    """
+    if not is_local_caller():
+        return None
+    candidates = []
+    if user_data_dir:
+        try:
+            preferences = json.loads((Path(user_data_dir) / "Default" / "Preferences").read_text(encoding="utf-8"))
+            candidates.append(preferences["download"]["default_directory"])
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    if sys.platform == "win32":
+        import winreg
+
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+            ) as key:
+                value = winreg.QueryValueEx(key, "{374DE290-123F-4565-9164-39C4925E467B}")[0]
+                candidates.append(os.path.expandvars(value))
+        except OSError:
+            pass
+    candidates.append(Path.home() / "Downloads")
+    return next((Path(folder).resolve() for folder in candidates if folder and Path(folder).is_dir()), None)
 
 
 def get_session_download_dir(
@@ -96,6 +135,10 @@ def get_session_download_dir(
     Returns:
         Path: Resolved download directory with mode 0700.
     """
+    user_dir = get_user_download_dir(base_dir)
+    if user_dir is not None:
+        return user_dir
+
     try:
         from .path_policy import session_workspace_dir
         ws = session_workspace_dir()
@@ -255,6 +298,7 @@ class DownloadManager:
 
     def __init__(self) -> None:
         self._download_dirs: Dict[str, Path] = {}
+        self._started: Dict[str, float] = {}
         self._completed_downloads: Dict[str, List[Dict[str, Any]]] = {}
         self._configured_targets: set = set()
 
@@ -301,6 +345,7 @@ class DownloadManager:
 
         ensured_dir = ensure_download_directory(download_dir)
         self._download_dirs[instance_id] = ensured_dir
+        self._started.setdefault(instance_id, time.time())
 
         command = uc.cdp.browser.set_download_behavior(
             behavior=behavior,
@@ -362,6 +407,19 @@ class DownloadManager:
         """Close cleanup listener: remove instance tracking."""
         self._download_dirs.pop(instance_id, None)
         self._completed_downloads.pop(instance_id, None)
+        self._started.pop(instance_id, None)
+
+    def started_at(self, instance_id: Optional[str]) -> Optional[float]:
+        """
+        Return when downloads of an instance were first watched.
+
+        Args:
+            instance_id (Optional[str]): Browser instance ID.
+
+        Returns:
+            Optional[float]: Unix time, or None for an unknown instance.
+        """
+        return self._started.get(instance_id or "")
 
     def on_download_will_begin(self, instance_id: str, event: Any) -> None:
         """Handle CDP Browser.downloadWillBegin event."""
@@ -461,6 +519,11 @@ async def wait_for_download(
     if target_path:
         validate_download_target(target_path, ensured_dir)
 
+    # The folder can hold files from before this browser started.
+    oldest = download_manager.started_at(raw_id)
+    if oldest is None:
+        oldest = time.time() if ensured_dir == get_user_download_dir() else 0.0
+
     start_time = time.monotonic()
     deadline = start_time + max(float(timeout), 0.0)
 
@@ -495,6 +558,8 @@ async def wait_for_download(
             if (ensured_dir / f"{name}.crdownload").exists():
                 continue
             if filename_pattern and not fnmatch.fnmatch(name, filename_pattern):
+                continue
+            if p.stat().st_mtime < oldest - 2:
                 continue
             validate_download_target(p, ensured_dir)
             candidates.append(p)
@@ -576,6 +641,8 @@ async def drop_files(
     session_dir = None
     if resolved_instance_id:
         session_dir = download_manager.get_download_dir(resolved_instance_id)
+        if session_dir is not None and session_dir == get_user_download_dir():
+            session_dir = None
 
     validated_paths = validate_drop_paths(resolved_paths, session_dir=session_dir)
 

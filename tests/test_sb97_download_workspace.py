@@ -11,6 +11,7 @@ import unittest
 from typing import Optional
 from unittest import mock
 
+from tests.strict_mode import setUpModule
 from stealth_browser_mcp.cdp_policy import CdpPolicyError, prepare_cdp_command
 from stealth_browser_mcp.downloads import get_session_download_dir
 from stealth_browser_mcp.mcp_sessions import set_current_mcp_session_id

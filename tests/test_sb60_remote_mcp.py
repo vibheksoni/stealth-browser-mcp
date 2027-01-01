@@ -26,6 +26,7 @@ import nodriver as uc
 from fastmcp.tools.tool import ToolResult
 from mcp.types import ImageContent, TextContent
 
+from tests.strict_mode import setUpModule
 from stealth_browser_mcp import http_auth, mcp_sessions, page_summary, server
 from stealth_browser_mcp.models import BrowserInstance, BrowserOptions
 
@@ -180,13 +181,16 @@ class BindValidationTests(unittest.TestCase):
         self.assertFalse(http_auth.is_loopback_host("10.0.0.1"))
         self.assertFalse(http_auth.is_loopback_host("remote.domain.com"))
 
-    def test_validate_bind_requires_token_even_on_loopback(self):
-        # SB-79: HTTP always requires a token (no token-less loopback default).
-        with self.assertRaises(ValueError):
-            http_auth.validate_bind("127.0.0.1", token=None)
-        with self.assertRaises(ValueError):
-            http_auth.validate_bind("localhost", token="")
+    def test_validate_bind_loopback_needs_no_token(self):
+        for host in ("127.0.0.1", "localhost", "::1"):
+            http_auth.validate_bind(host, token=None)
         http_auth.validate_bind("127.0.0.1", token="valid-secret-token")
+
+    def test_validate_bind_extra_hosts_or_origins_need_a_token(self):
+        for extra in ({"allowed_hosts": ["mcp.example"]}, {"allowed_origins": ["https://mcp.example"]}):
+            with self.assertRaises(ValueError):
+                http_auth.validate_bind("127.0.0.1", token=None, **extra)
+            http_auth.validate_bind("127.0.0.1", token="valid-secret-token", **extra)
 
     def test_validate_bind_non_loopback_refused_without_token(self):
         with self.assertRaises(ValueError):
@@ -435,7 +439,7 @@ class PageSummaryTests(unittest.TestCase):
         )
 
         async def run():
-            return await wrapped(instance_id="non-existent", value="test")
+            return await wrapped(instance_id="non-existent", value="test", include_summary=True)
 
         res = asyncio.run(run())
         self.assertTrue(res["success"])

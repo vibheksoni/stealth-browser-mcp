@@ -1,6 +1,6 @@
 # Window Modes and Focus Management
 
-Stealth Browser MCP supports dedicated window modes so headful automation runs without popping up windows or stealing OS focus from the user.
+Stealth Browser MCP opens a normal visible window by default. Other window modes let headful automation run without popping up windows or stealing OS focus from the user.
 
 > **Important: Offscreen vs Headless**
 >
@@ -17,10 +17,10 @@ Stealth Browser MCP supports dedicated window modes so headful automation runs w
 
 | Mode | Behavior | Focus Behavior | Typical Use Case |
 |------|----------|----------------|------------------|
-| `offscreen` | Browser window is positioned off-screen at `(-32000, -32000)` | Never takes OS focus; CDP focus emulation enabled | Default mode: headful stealth rendering without desktop intrusion |
+| `offscreen` | Browser window is positioned off-screen at `(-32000, -32000)` | Never takes OS focus; CDP focus emulation enabled | Headful stealth rendering without desktop intrusion |
 | `minimized` | Browser window starts minimized to the taskbar or dock | Never takes OS focus; CDP focus emulation enabled | Background automation where off-screen positioning is unsupported |
 | `headless` | Chrome `--headless` execution | No window created; CDP focus emulation enabled | Headless automation, Docker containers, and CI environments |
-| `normal` | Visible, standard desktop window at `(0, 0)` | Normal desktop focus behavior; `switch_tab` activates the window | Local interactive debugging and visual inspection |
+| `normal` | Visible, standard desktop window at `(0, 0)` | Normal desktop focus behavior; `switch_tab` activates the window | Default mode: watching the browser work, debugging, and visual inspection |
 
 ## Configuration
 
@@ -49,7 +49,7 @@ Resolution precedence:
 1. Explicit `window` argument passed to `spawn_browser`.
 2. `headless=True` flag passed to `spawn_browser`.
 3. `STEALTH_WINDOW_MODE` environment variable.
-4. Default mode: `offscreen`.
+4. Default mode: `normal`.
 
 ## Headless Fallback Without a Display
 

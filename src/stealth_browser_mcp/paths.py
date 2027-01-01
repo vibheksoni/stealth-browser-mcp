@@ -78,12 +78,16 @@ def default_upload_root() -> Path:
     """
     Return the default directory that file_upload may read from.
 
-    The uploads folder in the data directory is created on first use, so the
-    default never exposes source files or the interpreter's install location.
+    A source checkout uses the repository root. An installed package uses an
+    uploads folder in the data directory, created on first use, so the default
+    never points at the interpreter's install location.
 
     Returns:
         Path: Existing upload root directory.
     """
+    root = source_checkout_root()
+    if root is not None:
+        return root
     uploads = data_dir() / "uploads"
     uploads.mkdir(parents=True, exist_ok=True)
     return uploads

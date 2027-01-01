@@ -36,7 +36,7 @@ from .content_cap import DEFAULT_PAGE_CONTENT_CHARS, clamp_max_chars
 from .errors import instance_not_found_error, no_active_tab_error, tab_not_found_error
 from .file_based_element_cloner import file_based_element_cloner
 from starlette.middleware import Middleware as ASGIMiddleware
-from .browser_args_policy import validate_browser_args, validate_sandbox, validate_user_data_dir
+from .browser_args_policy import split_user_data_dir, validate_browser_args, validate_sandbox, validate_user_data_dir
 from .path_policy import (
     DEBUG_LOG_SUFFIXES,
     HAR_SUFFIXES,
@@ -44,17 +44,17 @@ from .path_policy import (
     SCREENSHOT_SUFFIXES,
     reject_blocked_url,
     resolve_export_path,
-    write_private_bytes,
+    write_export,
 )
 from .cdp_policy import refuse_raw_cdp_off_loopback
-from .hook_policy import code_hooks_available, code_hooks_disabled_result, refuse_code_hooks_off_loopback
+from .hook_policy import code_hooks_disabled_result, hook_functions_allowed, refuse_code_hooks_off_loopback
+from .local_access import is_local_caller, set_exposed
 from .http_auth import (
     BearerAuthMiddleware,
     HostOriginMiddleware,
     McpPathRewriteMiddleware,
     TokenConfigError,
     create_http_auth_provider,
-    ensure_http_token,
     get_mcp_token as get_http_auth_token,
     parse_csv_list,
     validate_bind,
@@ -280,11 +280,6 @@ def run_shutdown_sync() -> None:
         process_cleanup._cleanup_all_tracked()
     except Exception:
         pass
-    try:
-        from .http_auth import cleanup_generated_token_files
-        cleanup_generated_token_files()
-    except Exception:
-        pass
 
 
 
@@ -418,7 +413,7 @@ async def spawn_browser(
         check_url (Optional[str]): Optional URL to verify cookie carryover via CDP Network.getCookies.
         keep (bool): Keep session directory on close instead of deleting it.
         cap (Optional[int]): Maximum concurrent sessions cap.
-        window (Optional[str]): normal | minimized | offscreen | headless. Default comes from env STEALTH_WINDOW_MODE, else offscreen (a real but off-screen window that never steals focus). headless=True is the same as window='headless'. Without a display on Linux it falls back to headless.
+        window (Optional[str]): normal | minimized | offscreen | headless. Default comes from env STEALTH_WINDOW_MODE, else normal (a visible window). Use offscreen for a real window that stays out of the way. headless=True is the same as window='headless'. Without a display on Linux it falls back to headless.
 
     Returns:
         Dict[str, Any]: Instance information including instance_id.
@@ -438,7 +433,8 @@ async def spawn_browser(
         elif not isinstance(sandbox, bool):
             sandbox = bool(sandbox)
 
-        browser_args = validate_browser_args(browser_args or [])
+        browser_args, user_data_dir = split_user_data_dir(browser_args or [], user_data_dir)
+        browser_args = validate_browser_args(browser_args)
         user_data_dir = validate_user_data_dir(user_data_dir)
         sandbox = validate_sandbox(sandbox, http_mode=_HTTP_MODE)
 
@@ -893,7 +889,7 @@ async def wait_for(
     )
 
 @section_tool("browser-management")
-async def go_back(instance_id: str) -> Dict[str, Any]:
+async def go_back(instance_id: str) -> Union[bool, Dict[str, Any]]:
     """
     Navigate back in history.
 
@@ -901,7 +897,7 @@ async def go_back(instance_id: str) -> Dict[str, Any]:
         instance_id (str): Browser instance ID.
 
     Returns:
-        Dict[str, Any]: Navigation result with success flag and optional message.
+        Union[bool, Dict[str, Any]]: True, or a result with a message when there is no such page.
     """
     tab = await browser_manager.get_tab(instance_id)
     if not tab:
@@ -928,10 +924,10 @@ async def go_back(instance_id: str) -> Dict[str, Any]:
         pass
 
     await tab.back()
-    return {"success": True}
+    return True
 
 @section_tool("browser-management")
-async def go_forward(instance_id: str) -> Dict[str, Any]:
+async def go_forward(instance_id: str) -> Union[bool, Dict[str, Any]]:
     """
     Navigate forward in history.
 
@@ -939,7 +935,7 @@ async def go_forward(instance_id: str) -> Dict[str, Any]:
         instance_id (str): Browser instance ID.
 
     Returns:
-        Dict[str, Any]: Navigation result with success flag and optional message.
+        Union[bool, Dict[str, Any]]: True, or a result with a message when there is no such page.
     """
     tab = await browser_manager.get_tab(instance_id)
     if not tab:
@@ -966,7 +962,7 @@ async def go_forward(instance_id: str) -> Dict[str, Any]:
         pass
 
     await tab.forward()
-    return {"success": True}
+    return True
 
 @section_tool("browser-management")
 async def reload_page(instance_id: str, ignore_cache: bool = False) -> bool:
@@ -1684,7 +1680,7 @@ async def take_screenshot(
         full_page (bool): Capture full page (not just viewport).
         format (str): Image format ('png' or 'jpeg'). Use jpeg with a lower quality for smaller images.
         file_path (Optional[str]): Also save the full-resolution screenshot to this new file on the
-            server. Relative paths go to the exports folder. Existing files are not replaced.
+            server. Existing files that are not images or exports are not replaced.
         quality (int): JPEG quality from 1 to 100. PNG is lossless and ignores it.
         max_width (Optional[int]): Largest width in pixels to return, for a smaller image.
         selector (Optional[str]): CSS selector to capture just that element's bounding box.
@@ -1831,7 +1827,7 @@ async def take_screenshot(
             finally:
                 if tmp_capture.exists():
                     os.unlink(tmp_capture)
-        write_private_bytes(save_path, raw_bytes)
+        write_export(save_path, raw_bytes, SCREENSHOT_SUFFIXES[format])
         image_bytes, metadata = fit_screenshot(save_path, format, quality, max_width)
         metadata["path"] = str(save_path)
         if dpr is not None:
@@ -2135,7 +2131,7 @@ async def export_network_data(
 
     Args:
         instance_id (str): Browser instance ID.
-        filepath (str): New .json file to save. Relative paths go to the exports folder.
+        filepath (str): Path to save JSON file.
 
     Returns:
         bool: True if successful.
@@ -2158,8 +2154,7 @@ async def export_har(
 
     Args:
         instance_id (str): Browser instance ID.
-        path (Optional[str]): New .har or .json file to write instead of returning the document.
-            Relative paths go to the exports folder.
+        path (Optional[str]): .har or .json file to write instead of returning the document.
         include_sensitive (bool): Include redacted (Authorization/Cookie) values.
 
     Returns:
@@ -2216,7 +2211,7 @@ async def import_network_data(
 
     Args:
         instance_id (str): Browser instance ID.
-        filepath (str): Exported .json file. Relative paths are read from the exports folder.
+        filepath (str): Path to the exported JSON file.
 
     Returns:
         bool: True if successful.
@@ -2589,7 +2584,7 @@ async def clear_debug_view() -> bool:
 
 @section_tool("debugging")
 async def export_debug_logs(
-    filename: Optional[str] = None,
+    filename: str = "debug_log.json",
     max_errors: int = 100,
     max_warnings: int = 100,
     max_info: int = 100,
@@ -2600,8 +2595,7 @@ async def export_debug_logs(
     Export debug logs to a file using the fastest available method with timeout protection.
 
     Args:
-        filename (Optional[str]): New file to export to. Relative paths go to the exports folder.
-                     Defaults to a timestamped name.
+        filename (str): Name of the file to export to.
         max_errors (int): Maximum number of errors to export (default: 100).
         max_warnings (int): Maximum number of warnings to export (default: 100).
         max_info (int): Maximum number of info logs to export (default: 100).
@@ -2615,7 +2609,7 @@ async def export_debug_logs(
     Returns:
         str: Path to the exported file.
     """
-    if not filename:
+    if filename == "debug_log.json" and not is_local_caller():
         filename = f"debug_log_{datetime.now():%Y%m%d_%H%M%S_%f}.json"
     resolve_export_path(filename, DEBUG_LOG_SUFFIXES)
     try:
@@ -2627,9 +2621,8 @@ async def export_debug_logs(
             )
             fmt = debug_logger.choose_export_format(debug_data, format)
             dest = debug_logger.rewrite_export_filename(str(filename), fmt)
-            resolved = resolve_export_path(dest, DEBUG_LOG_SUFFIXES)
             payload = debug_logger.serialize_export(debug_data, fmt)
-            return str(write_private_bytes(resolved, payload))
+            return str(write_export(dest, payload, DEBUG_LOG_SUFFIXES))
 
         filepath = await asyncio.wait_for(
             asyncio.to_thread(_export_confined),
@@ -4215,7 +4208,7 @@ async def create_dynamic_hook(
             return HookAction(action="continue")
         ```
     """
-    if not code_hooks_available():
+    if not hook_functions_allowed():
         return code_hooks_disabled_result()
     return await dynamic_hook_ai.create_dynamic_hook(
         name=name,
@@ -4356,7 +4349,7 @@ def validate_hook_function(function_code: str) -> Dict[str, Any]:
     Returns:
         Dict[str, Any]: Validation results with issues and warnings
     """
-    if not code_hooks_available():
+    if not hook_functions_allowed():
         return code_hooks_disabled_result()
     return dynamic_hook_ai.validate_hook_function(function_code=function_code)
 
@@ -4586,19 +4579,33 @@ def create_http_middleware(
     token: Optional[str] = None,
     allowed_hosts: Optional[List[str]] = None,
     allowed_origins: Optional[List[str]] = None,
+    bind_host: str = "127.0.0.1",
 ) -> List[ASGIMiddleware]:
     """Create ASGI middleware stack for HTTP transport with Host/Origin, auth, and path normalization.
 
     HostOriginMiddleware is outermost so DNS-rebinding Host/Origin values are
-    rejected on every route before the bearer token is considered.
+    rejected on every route before the bearer token is considered. Without a
+    token there is no bearer check, and proxied requests are refused. A token
+    server on another address checks only the hosts and origins it was given.
+
+    Args:
+        token (Optional[str]): Bearer token, or None when none is needed.
+        allowed_hosts (Optional[List[str]]): Extra accepted Host values.
+        allowed_origins (Optional[List[str]]): Accepted Origin values.
+        bind_host (str): Address the server listens on.
+
+    Returns:
+        List[ASGIMiddleware]: Middleware, outermost first.
     """
     return [
         ASGIMiddleware(
             HostOriginMiddleware,
             allowed_hosts=allowed_hosts or [],
             allowed_origins=allowed_origins or [],
+            refuse_proxied=not token,
+            only_listed=bool(token) and not is_loopback_host(bind_host),
         ),
-        ASGIMiddleware(BearerAuthMiddleware, expected_token=token),
+        *([ASGIMiddleware(BearerAuthMiddleware, expected_token=token)] if token else []),
         ASGIMiddleware(McpPathRewriteMiddleware),
         ASGIMiddleware(SessionLifecycleMiddleware, session_manager=mcp_session_manager),
     ]
@@ -4623,7 +4630,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     parser.add_argument("--port", type=int, default=int(os.getenv("PORT", 8000)),
                       help="Port for HTTP transport")
     parser.add_argument("--host", default="127.0.0.1",
-                      help="Host for HTTP transport (use 0.0.0.0 only with an auth token on trusted networks)")
+                      help="Host for HTTP transport (any address other than loopback needs STEALTH_MCP_TOKEN)")
     parser.add_argument(
         "--allowed-host",
         action="append",
@@ -4776,17 +4783,11 @@ def main(argv: Optional[List[str]] = None) -> None:
             sys.stderr.write(f"Error: {_TOKEN_CONFIG_ERROR}\n")
             sys.exit(1)
         try:
-            configured = get_http_auth_token()
-            token = ensure_http_token(announce=True)
-            generated = configured is None
-            if generated and not is_loopback_host(args.host):
-                raise ValueError(
-                    "Refusing to bind HTTP on non-loopback host {!r} with an auto-generated "
-                    "token. Set STEALTH_MCP_TOKEN or STEALTH_MCP_TOKEN_FILE first.".format(args.host)
-                )
-            validate_bind(args.host, token)
+            token = get_http_auth_token()
             allowed_hosts = parse_csv_list(args.allowed_host, [os.getenv("STEALTH_MCP_ALLOWED_HOSTS", "")])
             allowed_origins = parse_csv_list(args.allowed_origin, [os.getenv("STEALTH_MCP_ALLOWED_ORIGINS", "")])
+            validate_bind(args.host, token, allowed_hosts, allowed_origins)
+            set_exposed(not is_loopback_host(args.host) or bool(allowed_hosts) or bool(allowed_origins))
             refuse_code_hooks_off_loopback(args.host, allowed_hosts, allowed_origins)
             refuse_raw_cdp_off_loopback(args.host, allowed_hosts, allowed_origins)
             if (
@@ -4813,6 +4814,7 @@ def main(argv: Optional[List[str]] = None) -> None:
             token,
             allowed_hosts=allowed_hosts,
             allowed_origins=allowed_origins,
+            bind_host=args.host,
         )
         logging.getLogger("mcp.server.streamable_http").addFilter(_ClosedResourceNoiseFilter())
         try:

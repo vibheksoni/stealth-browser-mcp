@@ -45,6 +45,6 @@ ENV PORT=8000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD curl -fsS http://localhost:$PORT/healthz -o /dev/null || exit 1
 
-# HTTP always requires a token. Set STEALTH_MCP_TOKEN or STEALTH_MCP_TOKEN_FILE,
-# or let the process write a 0600 token file and print only its path.
+# The container listens on all addresses, so it needs STEALTH_MCP_TOKEN or
+# STEALTH_MCP_TOKEN_FILE and does not start without one.
 CMD ["python", "src/server.py", "--transport", "http", "--host", "0.0.0.0"]

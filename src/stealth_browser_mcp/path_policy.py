@@ -9,13 +9,19 @@ from pathlib import Path
 from typing import List, Optional, Sequence, Union
 from urllib.parse import unquote, urlsplit
 
+from .export_files import allowed_local_suffixes, can_replace, save_export
 from .file_upload_security import FILE_UPLOAD_ALLOWED_DIRS_ENV, _split_configured_roots
+from .local_access import is_local_caller
 from .paths import data_dir, is_network_path
 
 ALLOW_FILE_URLS_ENV = "STEALTH_ALLOW_FILE_URLS"
 EXPORT_DIRS_ENV = "STEALTH_EXPORT_DIRS"
 ALLOWED_URL_SCHEMES = frozenset({"http", "https", "data", "blob"})
 ALLOWED_ABOUT_URLS = frozenset({"about:blank", "about:srcdoc"})
+LOCAL_PAGE_SUFFIXES = (
+    ".html", ".htm", ".xhtml", ".svg", ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp",
+)
+BROWSER_INFO_PAGES = frozenset({"version", "gpu", "newtab", "new-tab-page", "media-internals", "webrtc-internals"})
 METADATA_HOSTS = frozenset({"metadata", "metadata.google.internal", "metadata.goog"})
 METADATA_ADDRESSES = frozenset({"100.100.100.200", "fd00:ec2::254"})
 EXPORTS_DIR = "exports"
@@ -192,18 +198,68 @@ def resolve_export_path(path: str, suffixes: Sequence[str]) -> Path:
     Validate a path for a new export file.
 
     Args:
-        path (str): Requested path. Relative paths start at the exports folder.
+        path (str): Requested path. Relative paths start at the working directory for
+            local callers and at the exports folder otherwise.
         suffixes (Sequence[str]): Allowed file name endings.
 
     Returns:
-        Path: Resolved path that does not exist yet.
+        Path: Resolved path that is new, or that a local caller may replace.
     """
+    if is_local_caller():
+        resolved = _resolve_local_file(path, allowed_local_suffixes(suffixes))
+        if resolved.exists() and not can_replace(resolved):
+            raise PathPolicyError(
+                "rejected path {!r}: the existing file is not an image or an export, choose another name".format(path)
+            )
+        return resolved
     if not str(path).lower().endswith(tuple(suffixes)):
         raise PathPolicyError("rejected path {!r}: must end with {}".format(path, " or ".join(suffixes)))
     resolved = resolve_managed_path(path, for_write=True)
     if resolved.exists():
         raise PathPolicyError("rejected path {!r}: file already exists, choose another name".format(path))
     return resolved
+
+
+def _resolve_local_file(path: Union[str, Path], suffixes: set) -> Path:
+    """
+    Resolve a file path given by a local caller.
+
+    Args:
+        path (Union[str, Path]): Requested path, absolute or relative to the working directory.
+        suffixes (set): Allowed file name endings.
+
+    Returns:
+        Path: Resolved path on this machine.
+    """
+    candidate = Path(path).expanduser()
+    if is_network_path(candidate) and not any(_is_under(candidate, root) for root in allowed_write_roots()):
+        raise PathPolicyError("rejected path {!r}: network paths need {}".format(path, EXPORT_DIRS_ENV))
+    try:
+        resolved = candidate.resolve()
+    except (OSError, ValueError) as exc:
+        raise PathPolicyError("rejected path {!r}: {}".format(path, exc)) from exc
+    name = resolved.name
+    if not name or name.startswith(".") or ":" in name or resolved.suffix.lower() not in suffixes:
+        raise PathPolicyError(
+            "rejected path {!r}: use a file name ending in {}".format(path, ", ".join(sorted(filter(None, suffixes))))
+        )
+    return resolved
+
+
+def write_export(path: Union[str, Path], data: bytes, suffixes: Sequence[str]) -> Path:
+    """
+    Write an export file for the current caller.
+
+    Args:
+        path (Union[str, Path]): Requested path.
+        data (bytes): File content.
+        suffixes (Sequence[str]): File name endings of the export format.
+
+    Returns:
+        Path: The written path.
+    """
+    resolved = resolve_export_path(str(path), suffixes)
+    return save_export(resolved, data) if is_local_caller() else write_private_bytes(resolved, data)
 
 
 def write_private_bytes(path: Union[str, Path], data: bytes) -> Path:
@@ -271,8 +327,21 @@ def write_mode_0600(path: Union[str, Path], text: str) -> Path:
 
 
 def read_managed_text(path: Union[str, Path]) -> str:
-    """Read text from a confined existing file."""
-    resolved = resolve_managed_path(path, must_exist=True)
+    """
+    Read an existing data file for the current caller.
+
+    Args:
+        path (Union[str, Path]): Requested path.
+
+    Returns:
+        str: File content.
+    """
+    try:
+        resolved = resolve_managed_path(path, must_exist=True)
+    except PathPolicyError:
+        if not is_local_caller():
+            raise
+        resolved = _resolve_local_file(path, allowed_local_suffixes(HAR_SUFFIXES))
     return resolved.read_text(encoding="utf-8")
 
 
@@ -338,6 +407,30 @@ def is_metadata_url(url: str) -> bool:
     return address.is_link_local or str(address) in METADATA_ADDRESSES
 
 
+def _is_safe_local_page(url: str) -> bool:
+    """
+    Check for a local web page or image, or a harmless browser information page.
+
+    Args:
+        url (str): URL without control characters.
+
+    Returns:
+        bool: True when a local caller may open it without a flag.
+    """
+    parts = urlsplit(url.replace("\\", "/"))
+    if parts.scheme in {"chrome", "about"}:
+        return (parts.netloc or parts.path).strip("/").lower() in BROWSER_INFO_PAGES
+    path = unquote(parts.path).replace("\\", "/")
+    name = path.rsplit("/", 1)[-1]
+    return (
+        parts.scheme == "file"
+        and parts.netloc.lower() in {"", "localhost"}
+        and not path.startswith("//")
+        and not set(name) & {":", "\0"}
+        and name.lower().endswith(LOCAL_PAGE_SUFFIXES)
+    )
+
+
 def reject_blocked_url(url: str) -> str:
     """
     Return a URL that is safe to open, or raise for a blocked one.
@@ -361,10 +454,12 @@ def reject_blocked_url(url: str) -> str:
     scheme, separator, _ = cleaned.partition(":")
     scheme = scheme.lower()
     about = re.split(r"[?#]", cleaned.lower(), maxsplit=1)[0]
+    if is_local_caller() and _is_safe_local_page(cleaned):
+        return cleaned
     if separator and scheme not in ALLOWED_URL_SCHEMES and about not in ALLOWED_ABOUT_URLS:
         raise PathPolicyError(
-            "navigation to {} URLs is blocked. Use an http or https URL, or set "
-            "STEALTH_ALLOW_FILE_URLS=1 only if you intentionally need host-file or "
-            "chrome: access.".format(scheme)
+            "navigation to this {} URL is blocked. Use an http or https URL or a local web page "
+            "such as file:///path/page.html, or set STEALTH_ALLOW_FILE_URLS=1 to open any "
+            "local file and browser page.".format(scheme)
         )
     return cleaned

@@ -302,7 +302,7 @@ class GoBackGoForwardServerToolTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(server.browser_manager, "get_tab", AsyncMock(return_value=fake_tab)):
             res = await server.go_back.fn(instance_id="inst_1")
 
-        self.assertTrue(res["success"])
+        self.assertIs(res, True)
         fake_tab.back.assert_called_once()
 
     async def test_go_back_fallback_when_history_unavailable(self):
@@ -314,7 +314,7 @@ class GoBackGoForwardServerToolTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(server.browser_manager, "get_tab", AsyncMock(return_value=fake_tab)):
             res = await server.go_back.fn(instance_id="inst_1")
 
-        self.assertTrue(res["success"])
+        self.assertIs(res, True)
         fake_tab.back.assert_called_once()
 
     async def test_go_forward_refused_at_end(self):
@@ -355,7 +355,7 @@ class GoBackGoForwardServerToolTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(server.browser_manager, "get_tab", AsyncMock(return_value=fake_tab)):
             res = await server.go_forward.fn(instance_id="inst_1")
 
-        self.assertTrue(res["success"])
+        self.assertIs(res, True)
         fake_tab.forward.assert_called_once()
 
     async def test_go_forward_fallback_when_history_unavailable(self):
@@ -367,7 +367,7 @@ class GoBackGoForwardServerToolTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(server.browser_manager, "get_tab", AsyncMock(return_value=fake_tab)):
             res = await server.go_forward.fn(instance_id="inst_1")
 
-        self.assertTrue(res["success"])
+        self.assertIs(res, True)
         fake_tab.forward.assert_called_once()
 
 

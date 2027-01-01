@@ -12,6 +12,7 @@ from unittest import mock
 
 from fastmcp.exceptions import ToolError
 
+from tests.strict_mode import setUpModule
 from stealth_browser_mcp import http_auth, mcp_sessions, server
 from stealth_browser_mcp.hook_policy import refuse_code_hooks_off_loopback
 from stealth_browser_mcp.mcp_sessions import MCPSessionManager
@@ -192,15 +193,6 @@ class TokenAndWebsocketTests(unittest.TestCase):
         asyncio.run(mw({"type": "websocket", "headers": []}, receive, send))
         self.assertEqual(sent[0]["type"], "websocket.close")
         self.assertEqual(sent[0]["code"], 1008)
-
-    def test_generated_token_is_tracked_and_cleaned(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            token, path = http_auth.write_generated_token_file(Path(tmp))
-            self.assertTrue(path.is_file())
-            self.assertIn(path, http_auth._GENERATED_TOKEN_FILES)
-            http_auth.cleanup_generated_token_files()
-            self.assertFalse(path.exists())
-            self.assertEqual(token, token)  # value unused in report
 
     def test_element_clone_files_are_0600(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

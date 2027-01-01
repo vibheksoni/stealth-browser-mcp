@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from tests.strict_mode import setUpModule
 from stealth_browser_mcp.cdp_function_executor import CDPFunctionExecutor
 from stealth_browser_mcp.cdp_policy import (
     CdpPolicyError,

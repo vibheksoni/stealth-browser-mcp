@@ -8,6 +8,9 @@ to understand how to create effective hook functions.
 from typing import Dict, List, Any
 import ast
 
+from .hook_code import check_hook_code
+from .hook_policy import code_hooks_available
+
 
 class HookLearningSystem:
     """System to help AI learn how to create hook functions."""
@@ -539,6 +542,12 @@ def process_request(request):
                 elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
                     if node.func.id in ['eval', 'exec', 'open', 'input']:
                         issues.append(f"Dangerous function call: {node.func.id}")
+
+            if not code_hooks_available():
+                try:
+                    check_hook_code(function_code)
+                except ValueError as error:
+                    issues.append(str(error))
 
             return {
                 "valid": len(issues) == 0,

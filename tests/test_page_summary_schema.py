@@ -33,7 +33,7 @@ class TestPageSummarySchema(unittest.TestCase):
             m.tool(wrapped)
 
             async with Client(m) as c:
-                return await c.call_tool("click", {"instance_id": "i"}, raise_on_error=False)
+                return await c.call_tool("click", {"instance_id": "i", "include_summary": True}, raise_on_error=False)
 
         result = asyncio.run(_run())
         self.assertFalse(result.is_error)
@@ -56,8 +56,8 @@ class TestPageSummarySchema(unittest.TestCase):
             m.tool(with_page_summary(str_tool))
 
             async with Client(m) as c:
-                res_dict = await c.call_tool("dict_tool", {"instance_id": "i"}, raise_on_error=False)
-                res_str = await c.call_tool("str_tool", {"instance_id": "i"}, raise_on_error=False)
+                res_dict = await c.call_tool("dict_tool", {"instance_id": "i", "include_summary": True}, raise_on_error=False)
+                res_str = await c.call_tool("str_tool", {"instance_id": "i", "include_summary": True}, raise_on_error=False)
                 return res_dict, res_str
 
         res_dict, res_str = asyncio.run(_run())

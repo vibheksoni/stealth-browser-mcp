@@ -10,6 +10,7 @@ from unittest import mock
 
 from tests.symlink_helper import create_symlink
 
+from tests.strict_mode import setUpModule
 from stealth_browser_mcp.browser_args_policy import (
     BrowserArgsPolicyError,
     managed_profiles_root,

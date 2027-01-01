@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 from typing import Iterable, List, Optional
 
+from .local_access import is_local_caller
 from .paths import data_dir, is_network_path
 from .platform_utils import sandbox_must_be_disabled
 
@@ -71,6 +72,16 @@ ALLOWED_FLAGS = {
     "start-maximized": False,
 }
 
+# Flags that run programs, replace the debugging connection, or write to a chosen file.
+LOCAL_DENY_FLAGS = frozenset({
+    "browser-subprocess-path", "remote-debugging-address", "remote-debugging-port", "remote-debugging-pipe",
+    "remote-debugging-socket-name", "user-data-dir", "print-to-pdf", "screenshot", "log-file", "log-net-log",
+    "ssl-key-log-file", "trace-startup-file", "register-pepper-plugins", "crash-dumps-dir", "diagnostics",
+    "nacl-gdb", "nacl-gdb-script",
+})
+LOCAL_DENY_PATTERN = re.compile(r"(-launcher|-cmd-prefix|^type$)$")
+LOCAL_FOLDER_FLAGS = frozenset({"load-extension", "disable-extensions-except", "disk-cache-dir"})
+PROFILE_MARKERS = ("Local State", "Default", "First Run", "Last Version", "Crashpad", "lockfile", "SingletonLock")
 _PATHISH = re.compile(r"[\\/]|\.exe$|\.bat$|\.cmd$|\.sh$|\.ps1$", re.IGNORECASE)
 
 
@@ -102,8 +113,35 @@ def _flag_name_and_value(arg: str) -> tuple[str, Optional[str]]:
     return body.lower(), None
 
 
+def _validate_local_arg(arg: str) -> str:
+    """
+    Check one Chrome flag from a local caller.
+
+    Args:
+        arg (str): Flag with an optional value.
+
+    Returns:
+        str: The unchanged flag.
+    """
+    name, value = _flag_name_and_value(arg)
+    if name in LOCAL_DENY_FLAGS or LOCAL_DENY_PATTERN.search(name):
+        raise BrowserArgsPolicyError(
+            "rejected browser_arg --{}: it can run programs, write files, or take over the browser "
+            "connection. Use the spawn_browser options instead".format(name)
+        )
+    if name == "app":
+        from .path_policy import reject_blocked_url
+
+        reject_blocked_url(value or "")
+    if name in LOCAL_FOLDER_FLAGS and any(is_network_path(folder.strip()) for folder in (value or "").split(",")):
+        raise BrowserArgsPolicyError("rejected browser_arg --{}: network paths are not allowed".format(name))
+    return arg
+
+
 def validate_browser_args(args: Optional[Iterable[str]]) -> List[str]:
     """Return allowed args, or raise BrowserArgsPolicyError naming the bad flag."""
+    if is_local_caller():
+        return [_validate_local_arg(raw) for raw in args or []]
     validated: List[str] = []
     for raw in list(args or []):
         name, value = _flag_name_and_value(raw)
@@ -138,6 +176,8 @@ def validate_user_data_dir(user_data_dir: Optional[str]) -> Optional[str]:
         return None
     root = managed_profiles_root()
     candidate = Path(str(user_data_dir)).expanduser()
+    if is_local_caller():
+        return _validate_local_profile(candidate, root)
     if not candidate.is_absolute():
         candidate = root / candidate
     if is_network_path(candidate) and not candidate.is_relative_to(root):
@@ -171,9 +211,66 @@ def validate_user_data_dir(user_data_dir: Optional[str]) -> Optional[str]:
     return str(resolved)
 
 
+def split_user_data_dir(args: Iterable[str], user_data_dir: Optional[str]) -> tuple[List[str], Optional[str]]:
+    """
+    Treat a --user-data-dir flag from a local caller as the user_data_dir option.
+
+    Args:
+        args (Iterable[str]): Requested Chrome flags.
+        user_data_dir (Optional[str]): Requested profile folder, which takes priority.
+
+    Returns:
+        tuple[List[str], Optional[str]]: Remaining flags and the profile folder.
+    """
+    prefix = "--user-data-dir="
+    folders = [arg[len(prefix):] for arg in args if isinstance(arg, str) and arg.startswith(prefix)]
+    if not folders or not is_local_caller():
+        return list(args), user_data_dir
+    return [arg for arg in args if not str(arg).startswith(prefix)], user_data_dir or folders[-1].strip('"')
+
+
+def _validate_local_profile(folder: Path, root: Path) -> str:
+    """
+    Check a browser profile folder from a local caller.
+
+    Args:
+        folder (Path): Requested folder, absolute or relative to the working directory.
+        root (Path): Managed profiles folder, where every path is accepted.
+
+    Returns:
+        str: Resolved folder that is new, empty, or already a browser profile.
+    """
+    from .seed_tools import is_allowed_seed_source_dir
+
+    if is_network_path(folder) and not folder.is_relative_to(root):
+        raise BrowserArgsPolicyError("rejected user_data_dir {!r}: network paths are not allowed".format(str(folder)))
+    try:
+        resolved = folder.resolve()
+        if resolved.is_relative_to(root):
+            return str(resolved)
+        if is_allowed_seed_source_dir(resolved):
+            raise BrowserArgsPolicyError(
+                "rejected user_data_dir {!r}: this is your everyday browser profile. Use another folder, "
+                "or set {} to allow it".format(str(folder), MANAGED_PROFILES_ROOT_ENV)
+            )
+        unrelated = (
+            resolved.exists()
+            and any(resolved.iterdir())
+            and not any((resolved / marker).exists() for marker in PROFILE_MARKERS)
+        )
+    except OSError as exc:
+        raise BrowserArgsPolicyError("rejected user_data_dir {!r}: {}".format(str(folder), exc)) from exc
+    if unrelated:
+        raise BrowserArgsPolicyError(
+            "rejected user_data_dir {!r}: the folder has other files in it. Use an empty or new "
+            "folder".format(str(folder))
+        )
+    return str(resolved)
+
+
 def validate_sandbox(sandbox: bool, http_mode: bool = True) -> bool:
     """Deny sandbox=false unless the platform already forces the sandbox off."""
-    if sandbox is False and not sandbox_must_be_disabled():
+    if sandbox is False and not is_local_caller() and not sandbox_must_be_disabled():
         # Same tool serves HTTP and stdio, so the HTTP rule applies to both.
         raise BrowserArgsPolicyError(
             "sandbox=false is not allowed unless the platform requires it"

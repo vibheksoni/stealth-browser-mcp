@@ -6,7 +6,6 @@ without printing token values.
 from __future__ import annotations
 
 import asyncio
-import io
 import os
 import stat
 import tempfile
@@ -112,25 +111,6 @@ class TokenFilePolicyTests(unittest.TestCase):
             os.environ[http_auth.STEALTH_MCP_TOKEN_FILE_ENV] = str(link)
             self.assertEqual(http_auth.get_mcp_token(), "file-token-67890")
 
-    def test_ensure_http_token_writes_0600_file_and_announces_only_the_path(self) -> None:
-        stderr = io.StringIO()
-        with mock.patch("stealth_browser_mcp.http_auth.sys.stderr", stderr):
-            token = http_auth.ensure_http_token(announce=True)
-        path = Path(os.environ[http_auth.STEALTH_MCP_TOKEN_FILE_ENV])
-        try:
-            text = stderr.getvalue()
-            self.assertIn(str(path), text)
-            self.assertNotIn(token, text)
-            if os.name == "posix":
-                mode = path.stat().st_mode
-                self.assertEqual(mode & 0o777, 0o600)
-            else:
-                self.assertTrue(path.is_file())
-                self.assertTrue(os.access(path, os.R_OK))
-            self.assertEqual(path.read_text(encoding="utf-8").strip(), token)
-        finally:
-            path.unlink(missing_ok=True)
-
 
 class HostOriginMiddlewareTests(unittest.TestCase):
     """F1: DNS-rebinding Host/Origin must be rejected on every route."""
@@ -188,6 +168,16 @@ class HostOriginMiddlewareTests(unittest.TestCase):
         status, _body = _run_asgi(self.mw, [])
         self.assertEqual(status, 403)
         self.assertFalse(self.inner.called)
+
+    def test_without_a_token_proxied_requests_are_rejected(self) -> None:
+        direct = http_auth.HostOriginMiddleware(self.inner, refuse_proxied=True)
+        for name in (b"x-forwarded-for", b"forwarded", b"via", b"x-real-ip"):
+            with self.subTest(name=name):
+                status, _body = _run_asgi(direct, [(b"host", b"127.0.0.1"), (name, b"203.0.113.9")])
+                self.assertEqual(status, 403)
+        self.assertFalse(self.inner.called)
+        status, _body = _run_asgi(direct, [(b"host", b"127.0.0.1")])
+        self.assertEqual(status, 200)
 
     def test_healthz_loopback_needs_no_token(self) -> None:
         status, body = _run_asgi(self.mw, [(b"host", b"localhost:8000")], path="/healthz", method="GET")

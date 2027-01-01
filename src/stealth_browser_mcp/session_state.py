@@ -9,7 +9,16 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 from . import cdp_raw
 from .debug_logger import debug_logger
-from .path_policy import SAVED_SESSIONS_DIR, read_managed_text, resolve_managed_path, session_workspace_dir, write_private_text
+from .local_access import is_local_caller
+from .path_policy import (
+    JSON_SUFFIXES,
+    SAVED_SESSIONS_DIR,
+    read_managed_text,
+    resolve_managed_path,
+    session_workspace_dir,
+    write_export,
+    write_private_text,
+)
 
 
 def default_session_path(instance_id: Optional[str] = None) -> Path:
@@ -40,6 +49,10 @@ def write_session_file(file_path: Union[str, Path], state: Dict[str, Any]) -> Pa
         Path: Absolute resolved path of the written file.
     """
     content = json.dumps(state, indent=2, ensure_ascii=True)
+    if is_local_caller():
+        written = write_export(file_path, content.encode("utf-8"), JSON_SUFFIXES)
+        os.chmod(written, 0o600)
+        return written
     return write_private_text(file_path, content)
 
 

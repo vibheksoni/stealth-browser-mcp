@@ -16,7 +16,7 @@ from nodriver import cdp
 
 
 WINDOW_MODES = ("normal", "minimized", "offscreen", "headless")
-DEFAULT_WINDOW_MODE = "offscreen"
+DEFAULT_WINDOW_MODE = "normal"
 WINDOW_ENV = "STEALTH_WINDOW_MODE"
 
 

@@ -282,8 +282,8 @@ def build_connect_instructions() -> str:
         "   chips by clicking their delete button ('button.chip-x'). Duplicate tags are ignored.\n"
         "6. Verification Rule: Web frameworks and SPAs may silently discard inputs on re-render. Always\n"
         "   verify by reading back values using 'get_element_state', 'query_elements', or 'execute_script'.\n"
-        "7. Background Safety: Automation windows default to offscreen placement (see docs/WINDOW_MODES.md).\n"
-        "   Pages receive CDP focus emulation (document.hasFocus() is true) without stealing OS focus.\n"
+        "7. Background Work: Windows are visible by default. Use window='offscreen' to keep them out of the\n"
+        "   way (see docs/WINDOW_MODES.md). Pages then receive CDP focus emulation (document.hasFocus() is true) without stealing OS focus.\n"
         "8. File Uploads: Use 'file_upload' exclusively with allowlisted local file paths.\n"
         "9. Managed Profiles: For corporate Google Workspace accounts, see docs/MANAGED_PROFILES.md and\n"
         "   use 'attach_browser' on a dedicated user-data-dir with remote debugging.\n\n"
@@ -304,7 +304,7 @@ def build_input_playbook() -> str:
         "1. **Verification-First Rule**: Modern SPAs (React, Vue, Angular) often re-render components",
         "   and can discard synthetic input values. Always read back values after input using",
         "   `get_element_state`, `query_elements`, or `execute_script`.",
-        "2. **Background & Focus Management**: Windows run in `offscreen` mode by default at",
+        "2. **Background & Focus Management**: Windows are visible by default. `window=\"offscreen\"` places them at",
         "   `(-32000, -32000)` without stealing operating system focus. CDP focus emulation is",
         "   enabled so `document.hasFocus() === true`. Do not attempt to force window focus (see",
         "   `docs/WINDOW_MODES.md`).",

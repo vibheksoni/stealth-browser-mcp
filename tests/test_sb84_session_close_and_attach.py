@@ -10,6 +10,7 @@ from unittest import mock
 from fastmcp.exceptions import ToolError
 from starlette.types import Message, Receive, Scope, Send
 
+from tests.strict_mode import setUpModule
 from stealth_browser_mcp import mcp_sessions, server
 from stealth_browser_mcp.mcp_sessions import MCPSessionManager, SessionLifecycleMiddleware
 

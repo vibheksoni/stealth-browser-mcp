@@ -8,10 +8,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from stealth_browser_mcp import external_fetch, file_upload_security, path_policy, server
+from tests.strict_mode import setUpModule
+from stealth_browser_mcp import external_fetch, file_upload_security, path_policy, paths, server
 from stealth_browser_mcp.browser_args_policy import BrowserArgsPolicyError, validate_user_data_dir
 from stealth_browser_mcp.dynamic_hook_system import DynamicHook, RequestInfo
-from stealth_browser_mcp.hook_conditions import evaluate_condition, parse_condition
 from stealth_browser_mcp.mcp_sessions import set_current_mcp_session_id
 from stealth_browser_mcp.path_policy import PathPolicyError, is_metadata_url, reject_blocked_url
 
@@ -81,7 +81,9 @@ class HookConditionTests(unittest.TestCase):
     }
 
     def evaluate(self, condition):
-        return evaluate_condition(parse_condition(condition), self.request)
+        hook = DynamicHook("1", "hook", {"custom_condition": condition}, HOOK_CODE)
+        request = RequestInfo("1", "i", self.request["url"], self.request["method"], self.request["headers"])
+        return hook.matches(request)
 
     def test_documented_conditions_work(self):
         for condition, expected in (
@@ -90,10 +92,12 @@ class HookConditionTests(unittest.TestCase):
             ("request['method'] in ['POST', 'PUT']", True),
             ("'auth' in request['url'].lower()", True),
             ("not request['resource_type'] and request['method'] != 'GET'", True),
+            ("any(word in request['url'] for word in ['LOGIN', 'AUTH'])", True),
+            ("request['url'][:5] == 'https'", True),
             ("request['method'] == 'GET' or request['url'].endswith('AUTH')", True),
         ):
             with self.subTest(condition=condition):
-                self.assertEqual(bool(self.evaluate(condition)), expected)
+                self.assertEqual(self.evaluate(condition), expected)
 
     def test_code_is_rejected_when_the_hook_is_created(self):
         for condition in (
@@ -102,10 +106,10 @@ class HookConditionTests(unittest.TestCase):
             "request['url'].format(request)",
             "__import__('os').system('whoami')",
             "'a' * 10 ** 10",
-            "(lambda: 1)()",
+            "print.__globals__",
             "request['url'].lower.__self__",
             "",
-            "x" * 2000,
+            "x" * 30000,
         ):
             with self.subTest(condition=condition[:40]), self.assertRaises(ValueError):
                 DynamicHook("1", "hook", {"custom_condition": condition}, HOOK_CODE)
@@ -259,7 +263,7 @@ class PathTests(unittest.IsolatedAsyncioTestCase):
         for value in (str(self.data / "seeds" / "a"), "../src"):
             with self.subTest(value=value), self.assertRaises(BrowserArgsPolicyError):
                 validate_user_data_dir(value)
-        self.assertEqual(file_upload_security.get_allowed_upload_roots(), [self.data / "uploads"])
+        self.assertEqual(file_upload_security.get_allowed_upload_roots(), [paths.source_checkout_root()])
 
     async def test_copying_a_real_profile_needs_the_flag_in_stdio(self):
         with mock.patch.object(server.seed_tools, "refresh_seed") as refresh:

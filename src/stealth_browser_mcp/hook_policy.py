@@ -1,8 +1,9 @@
 """Policy for server-side Python hook compilation (SB-80 / review F2).
 
-create_dynamic_hook exec()s caller Python. That is not a sandbox. The tool is
-off unless STEALTH_ALLOW_CODE_HOOKS=1, and that flag is refused when HTTP is
-bound off loopback. Declarative create_simple_dynamic_hook stays available.
+create_dynamic_hook accepts the checked syntax in hook_code for local callers.
+STEALTH_ALLOW_CODE_HOOKS=1 allows unrestricted Python, which is not a sandbox,
+and is refused when HTTP is bound off loopback. Exposed servers and strict mode
+accept only create_simple_dynamic_hook.
 """
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ import os
 from typing import Any, Dict
 
 from .http_auth import is_loopback_host
+from .local_access import is_local_caller
 
 CODE_HOOKS_ENV = "STEALTH_ALLOW_CODE_HOOKS"
 
@@ -26,8 +28,8 @@ def code_hooks_disabled_result() -> Dict[str, Any]:
         "success": False,
         "error": "code_hooks_disabled",
         "message": (
-            "create_dynamic_hook is disabled because it runs caller Python on the "
-            "server. Use create_simple_dynamic_hook for declarative actions, or set "
+            "create_dynamic_hook is disabled because other machines can reach this "
+            "server or STEALTH_STRICT is on. Use create_simple_dynamic_hook, or set "
             "STEALTH_ALLOW_CODE_HOOKS=1 (allowed only when HTTP is bound to loopback)."
         ),
     }
@@ -56,3 +58,13 @@ def code_hooks_available() -> bool:
         return False
     from .http_auth import request_appears_proxied
     return not request_appears_proxied()
+
+
+def hook_functions_allowed() -> bool:
+    """
+    Check whether the caller may create hooks from a Python function.
+
+    Returns:
+        bool: True for local callers and when unrestricted code hooks are on.
+    """
+    return is_local_caller() or code_hooks_available()

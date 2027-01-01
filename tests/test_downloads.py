@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "src"))
 import nodriver as uc
 from fastmcp import Client
 
+from tests.strict_mode import setUpModule
 from stealth_browser_mcp import downloads, paths, server
 from stealth_browser_mcp.downloads import (
     DownloadManager,

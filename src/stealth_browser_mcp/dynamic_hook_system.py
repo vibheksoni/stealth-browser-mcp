@@ -17,7 +17,9 @@ from typing import Any, Callable, Dict, List, Optional
 import nodriver as uc
 
 from .debug_logger import debug_logger
-from .hook_conditions import evaluate_condition, parse_condition
+from .hook_code import check_hook_code
+from .hook_policy import code_hooks_available
+from .local_access import is_local_caller
 
 HOOK_FNMATCH = types.SimpleNamespace(fnmatch=fnmatch.fnmatch, fnmatchcase=fnmatch.fnmatchcase)
 
@@ -84,16 +86,17 @@ class DynamicHook:
 
         self._condition = None
         if 'custom_condition' in requirements:
-            self._condition = parse_condition(requirements['custom_condition'])
+            expression = check_hook_code(requirements['custom_condition'], mode='eval')
+            self._condition = compile(expression, '<custom_condition>', 'eval')
         self._compiled_function = self._compile_function()
 
     def _compile_function(self) -> Callable:
         """
         Compile the AI-generated function.
 
-        The namespace limits the names hook code can reach, but it is not a
-        security sandbox. Hooks run in the server process and must only come
-        from trusted MCP clients.
+        Hook code runs in the server process, so check_hook_code rejects syntax
+        that could reach Python internals. STEALTH_ALLOW_CODE_HOOKS=1 skips that
+        check and must only be used with trusted MCP clients.
 
         Returns:
             Callable: The compiled process_request function.
@@ -101,6 +104,8 @@ class DynamicHook:
         Raises:
             ValueError: If the code does not compile or does not define process_request.
         """
+        if not code_hooks_available():
+            check_hook_code(self.function_code)
         namespace = {
             'HookAction': HookAction,
             'datetime': datetime,
@@ -150,7 +155,11 @@ class DynamicHook:
             # Check custom conditions (if any)
             if 'custom_condition' in self.requirements:
                 try:
-                    if not evaluate_condition(self._condition, request.to_dict()):
+                    namespace = {
+                        'request': request.to_dict(),
+                        '__builtins__': {'len': len, 'str': str, 'any': any, 'all': all},
+                    }
+                    if not eval(self._condition, namespace):
                         return False
                 except Exception as e:
                     debug_logger.log_warning("dynamic_hook", "matches", f"Custom condition failed for hook {self.name}: {e}")
@@ -205,7 +214,7 @@ class DynamicHookSystem:
             from .mcp_sessions import get_current_mcp_session_id
         except Exception:
             from stealth_browser_mcp.mcp_sessions import get_current_mcp_session_id
-        return get_current_mcp_session_id()
+        return None if is_local_caller() else get_current_mcp_session_id()
 
     def hook_visible_to_caller(self, hook: DynamicHook) -> bool:
         """Session-bound callers only see hooks they created."""

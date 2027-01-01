@@ -37,13 +37,13 @@ Keep `world_name=None` for main-world browser API spoofing. Set `run_immediately
 - Wait for page state instead of assuming navigation or rendering has finished.
 - Treat every tool result as stateful: pass the exact `instance_id`, request IDs, and selectors returned by prior steps.
 - For file uploads, pass absolute file paths inside directories allowed by `BROWSER_FILE_UPLOAD_ALLOWED_DIRS`.
-- To save screenshots, network data, or debug logs, pass a relative file name. Files go to the exports folder, and existing files are never replaced.
+- To save screenshots, network data, or debug logs, pass a file path. An existing file that is not an image or an export is never replaced.
 - If output is too large, ask for a narrower selector, use filters, or rely on file-backed extraction responses.
 - Keep debug logging disabled during normal MCP stdio usage. Enable `--debug` or `STEALTH_BROWSER_DEBUG=1` only when diagnosing server behavior.
 
 ## Lifecycle And Security
 
 - The server reaps idle browsers by default. `BROWSER_IDLE_TIMEOUT=0` disables idle reaping globally.
-- HTTP transport is unauthenticated by default for compatibility. Set `STEALTH_BROWSER_MCP_AUTH_TOKEN` when exposing HTTP transport beyond a trusted local environment.
+- HTTP on loopback needs no token. Set `STEALTH_MCP_TOKEN` to listen on any other address or to use a proxy.
 - Do not expose unauthenticated HTTP transport to public networks.
 - Close instances after tests and one-off automations to release browser processes and temporary profiles.
