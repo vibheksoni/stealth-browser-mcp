@@ -50,9 +50,7 @@ def write_session_file(file_path: Union[str, Path], state: Dict[str, Any]) -> Pa
     """
     content = json.dumps(state, indent=2, ensure_ascii=True)
     if is_local_caller():
-        written = write_export(file_path, content.encode("utf-8"), JSON_SUFFIXES)
-        os.chmod(written, 0o600)
-        return written
+        return write_export(file_path, content.encode("utf-8"), JSON_SUFFIXES)
     return write_private_text(file_path, content)
 
 

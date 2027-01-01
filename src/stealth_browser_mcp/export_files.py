@@ -86,7 +86,7 @@ def can_replace(path: Path) -> bool:
 
 def save_export(path: Path, data: bytes) -> Path:
     """
-    Write an export, keeping a backup of a replaced file the server did not write.
+    Write an export that only this user can read, backing up a replaced file the server did not write.
 
     Args:
         path (Path): Resolved and checked path.
@@ -101,7 +101,10 @@ def save_export(path: Path, data: bytes) -> Path:
         backups = data_dir() / BACKUP_DIR
         backups.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, backups / f"{time.time_ns()}-{path.name}")
-    path.write_bytes(data)
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
+    with os.fdopen(descriptor, "wb") as handle:
+        os.chmod(path, 0o600)
+        handle.write(data)
     records.pop(str(path), None)
     records[str(path)] = _signature(path)
     while len(records) > MAX_RECORDS:
