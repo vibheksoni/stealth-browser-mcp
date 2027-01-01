@@ -15,6 +15,7 @@ from . import cdp_raw
 from .browser_launcher import launch_browser
 from .debug_logger import debug_logger
 from .models import BrowserInstance, BrowserState, BrowserOptions, PageState
+from .nodriver_compat import ignore_late_replies
 from .persistent_storage import persistent_storage
 from .dynamic_hook_system import dynamic_hook_system
 from .platform_utils import get_platform_info, check_browser_executable, merge_browser_args
@@ -27,6 +28,8 @@ from .proxy_utils import (
     parse_proxy_config,
     redact_launch_arg,
 )
+
+ignore_late_replies()
 
 HEADLESS_UA_TOKEN = "HeadlessChrome/"
 HEADLESS_UA_PROBE_TIMEOUT = 40.0
