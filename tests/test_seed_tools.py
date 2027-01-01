@@ -47,9 +47,20 @@ def sha256(path: str) -> str:
 
 
 def source_hashes(root: str) -> Dict[str, str]:
-    """Return {rel_path: sha256} for every readable file under root."""
+    """
+    Hash every readable file under root, except Chrome's crash reporter files.
+
+    The crash reporter is a separate process that can write after Chrome exits.
+
+    Args:
+        root (str): Folder to hash.
+
+    Returns:
+        Dict[str, str]: SHA-256 by relative path.
+    """
     hashes = {}
-    for dirpath, _dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [name for name in dirnames if name != "Crashpad"]
         for name in filenames:
             abs_path = os.path.join(dirpath, name)
             rel = os.path.relpath(abs_path, root).replace(os.sep, "/")
