@@ -3,7 +3,7 @@
 import os
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Union
 
 APP_NAME = "stealth-browser-mcp"
 DATA_DIR_ENV = "STEALTH_BROWSER_MCP_DATA_DIR"
@@ -87,3 +87,16 @@ def default_upload_root() -> Path:
     uploads = data_dir() / "uploads"
     uploads.mkdir(parents=True, exist_ok=True)
     return uploads
+
+
+def is_network_path(path: Union[str, Path]) -> bool:
+    """
+    Check for a UNC or device path, which Windows contacts as soon as it is resolved.
+
+    Args:
+        path (Union[str, Path]): Path to check before resolving it.
+
+    Returns:
+        bool: True when the path starts with two slashes.
+    """
+    return str(path).replace("\\", "/").startswith("//")

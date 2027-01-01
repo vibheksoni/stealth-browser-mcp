@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 from typing import Iterable, List, Optional
 
-from .paths import data_dir
+from .paths import data_dir, is_network_path
 from .platform_utils import sandbox_must_be_disabled
 
 MANAGED_PROFILES_ROOT_ENV = "STEALTH_MANAGED_PROFILES_ROOT"
@@ -140,6 +140,10 @@ def validate_user_data_dir(user_data_dir: Optional[str]) -> Optional[str]:
     candidate = Path(str(user_data_dir)).expanduser()
     if not candidate.is_absolute():
         candidate = root / candidate
+    if is_network_path(candidate) and not candidate.is_relative_to(root):
+        raise BrowserArgsPolicyError(
+            "rejected user_data_dir {!r}: must stay under the managed profiles root ({})".format(user_data_dir, root)
+        )
     try:
         resolved = candidate.resolve()
         root_resolved = root.resolve()

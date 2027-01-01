@@ -206,6 +206,36 @@ class PathTests(unittest.IsolatedAsyncioTestCase):
             with set_current_mcp_session_id("session-B"), self.assertRaises(PathPolicyError):
                 path_policy.read_managed_text(saved)
 
+    def test_folder_reached_through_another_name_is_accepted(self):
+        self.data.mkdir()
+        alias = self.data.parent / "alias"
+        if os.name == "nt":
+            import _winapi
+
+            _winapi.CreateJunction(str(self.data), str(alias))
+        else:
+            alias.symlink_to(self.data, target_is_directory=True)
+        self.addCleanup(alias.rmdir if os.name == "nt" else alias.unlink)
+        self.assertEqual(
+            path_policy.resolve_export_path(str(alias / "exports" / "x.json"), path_policy.JSON_SUFFIXES),
+            self.data / "exports" / "x.json",
+        )
+
+    def test_link_out_of_the_exports_folder_is_rejected(self):
+        outside = self.data / "outside"
+        outside.mkdir(parents=True)
+        (self.data / "exports").mkdir()
+        link = self.data / "exports" / "link"
+        if os.name == "nt":
+            import _winapi
+
+            _winapi.CreateJunction(str(outside), str(link))
+        else:
+            link.symlink_to(outside, target_is_directory=True)
+        self.addCleanup(link.rmdir if os.name == "nt" else link.unlink)
+        with self.assertRaises(PathPolicyError):
+            path_policy.resolve_export_path(str(link / "x.json"), path_policy.JSON_SUFFIXES)
+
     def test_network_path_is_rejected_before_it_is_resolved(self):
         resolved = []
         original = Path.resolve
@@ -214,8 +244,14 @@ class PathTests(unittest.IsolatedAsyncioTestCase):
             resolved.append(str(path))
             return original(path, strict=strict)
 
-        with mock.patch.object(Path, "resolve", record), self.assertRaises(PathPolicyError):
-            path_policy.resolve_export_path("//attacker.example/share/x.json", path_policy.JSON_SUFFIXES)
+        network_path = "//attacker.example/share/x.json"
+        with mock.patch.object(Path, "resolve", record):
+            with self.assertRaises(PathPolicyError):
+                path_policy.resolve_export_path(network_path, path_policy.JSON_SUFFIXES)
+            with self.assertRaises(BrowserArgsPolicyError):
+                validate_user_data_dir(network_path)
+            with self.assertRaises(ValueError):
+                file_upload_security.validate_upload_paths([network_path])
         self.assertFalse([path for path in resolved if "attacker" in path])
 
     def test_profiles_and_uploads_use_their_own_folders(self):

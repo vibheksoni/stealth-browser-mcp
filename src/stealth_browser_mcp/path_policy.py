@@ -10,7 +10,7 @@ from typing import List, Optional, Sequence, Union
 from urllib.parse import unquote, urlsplit
 
 from .file_upload_security import FILE_UPLOAD_ALLOWED_DIRS_ENV, _split_configured_roots
-from .paths import data_dir
+from .paths import data_dir, is_network_path
 
 ALLOW_FILE_URLS_ENV = "STEALTH_ALLOW_FILE_URLS"
 EXPORT_DIRS_ENV = "STEALTH_EXPORT_DIRS"
@@ -146,7 +146,9 @@ def resolve_under_root(path: Union[str, Path], root: Union[str, Path]) -> Path:
     if not candidate.is_absolute():
         candidate = root_path / candidate
     lexical = Path(os.path.normpath(candidate))
-    if not any(_is_under(lexical, base) for base in (Path(root).expanduser(), root_path)):
+    if is_network_path(lexical) and not any(
+        _is_under(lexical, base) for base in (Path(root).expanduser(), root_path)
+    ):
         raise PathPolicyError(
             "rejected path {!r}: must stay under {}".format(path, root_path)
         )
